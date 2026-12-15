@@ -84,6 +84,7 @@ async def main():
                 continue
             if "Stop answers" in l:
                 await asyncio.sleep(1.3); cur = await host.evaluate("Backend.get('current')")
+                if "question" not in taken and not cur.get("drawingOf"): taken.add("question"); await shot(ps[1], "02_question")
                 for i, pg in enumerate(ps):
                     try:
                         o = pg.locator(".opt[data-v]")
@@ -100,6 +101,8 @@ async def main():
                 await nxt(); continue
             if "Reveal 2nd" in l or "Reveal the winner" in l:
                 await ps[1].wait_for_timeout(1500); await shot(ps[1], "03_podium_" + ("3rd" if "2nd" in l else "2nd")); await nxt(); continue
+            if "The gallery" in l:
+                await ps[1].wait_for_timeout(1500); await shot(ps[1], "04_awards"); await nxt(); continue
             if "Special awards" in l:
                 await asyncio.sleep(1.6); await shot(ps[0], "03_winner_own_phone"); await shot(ps[2], "04_winner_other_phone", True); await nxt(); continue
             if "wrap" in l:

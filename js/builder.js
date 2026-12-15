@@ -33,6 +33,8 @@
     q.awards = Object.assign({ fastestFinger: true, hotStreak: true, wildestGuess: true, pudding: true }, q.awards || {});
     q.drawing = Object.assign({}, TEMPLATE.drawing, q.drawing || {});
     if (q.portraitRound == null) q.portraitRound = true;
+    if (typeof q.rules !== "string") q.rules = "";
+    if (!Array.isArray(q.finale)) q.finale = [];
     if (!q.portraitSeconds) q.portraitSeconds = 30;
     q.drawPrompts = Array.isArray(q.drawPrompts) ? q.drawPrompts : DEFAULT_PROMPTS.slice();
     q.questions = (q.questions || []).map(x => {
@@ -73,6 +75,8 @@
     const out = clone(quiz);
     out.prizes = out.prizes.filter(p => p.name.trim()).map(p => (p.from.trim() ? { name: p.name.trim(), from: p.from.trim() } : { name: p.name.trim() }));
     out.drawPrompts = out.drawPrompts.map(s => s.trim()).filter(Boolean);
+    out.rules = String(out.rules || "").trim();
+    out.finale = (out.finale || []).map(s => String(s).trim()).filter(Boolean);
     out.questions = out.questions.map(q => {
       const o = {};
       if (q.round && q.round.trim()) o.round = q.round.trim();
@@ -87,6 +91,7 @@
       if (q.duration) o.duration = q.duration;
       if (q.double && q.type !== "draw") o.double = true;
       if (q.funFact && q.funFact.trim() && q.type !== "draw") o.funFact = q.funFact.trim();
+      if (q.quip && q.quip.trim()) o.quip = q.quip.trim();
       if (q.image && q.image.trim() && q.type !== "draw") o.image = q.image.trim();
       if (q.todo) o.todo = true;
       return o;
@@ -161,6 +166,11 @@
         <label>Seconds to draw<input class="inp" data-f="s.portraitSeconds" data-t="int" inputmode="numeric" value="${quiz.portraitSeconds || 30}"></label>
       </div>
       <p class="hint">The portraits become everyone's picture on the leaderboard, podium and awards, and the winner's gets the big celebration.</p>
+      <h3>Rules & closing lines</h3>
+      <label>Rules <span class="hint">shown in the lobby on every phone, one line each</span>
+        <textarea class="inp" data-f="s.rules" rows="3" placeholder="e.g. No phones, no calculators and absolutely no logging into HUB.">${esc(quiz.rules || "")}</textarea></label>
+      <label>Closing lines <span class="hint">shown with the awards at the end, one per line</span>
+        <textarea class="inp" data-f="s.finale" data-t="lines" rows="3" placeholder="e.g. Management reserves the right to change the rules, particularly if management is losing.">${esc((quiz.finale || []).join("\n"))}</textarea></label>
       <h3>Prizes</h3>
       ${quiz.prizes.map((p, i) => `<div class="grid2 prize-row"><label>${["🥇 1st", "🥈 2nd", "🥉 3rd"][i]} prize<input class="inp" data-f="s.prizes.${i}.name" value="${esc(p.name)}" placeholder="e.g. Hamper of goodies"></label>
         <label>From (customer / brand)<input class="inp" data-f="s.prizes.${i}.from" value="${esc(p.from)}" placeholder="optional"></label></div>`).join("")}
@@ -194,6 +204,8 @@
         <p class="hint">Closest guess wins. Within 2% counts as spot on.</p>`;
     } else {
       body = `<div class="drawinfo">✏️ <b>A drawing round happens here.</b> Everyone draws a secret prompt on their phone, and the drawings come back as "What is it?" / "Who drew it?" questions later in the quiz. Set the prompts under <a href="#" data-go="drawing">Drawing prompts</a>.</div>
+        <label>Round name<input class="inp" data-f="q.round" value="${esc(q.round || "")}" placeholder="e.g. Round 2 – Drawing Challenge"></label>
+        <label>Funny line <span class="hint">shown while everyone draws</span><input class="inp" data-f="q.quip" value="${esc(q.quip || "")}" placeholder="e.g. Artistic ability is not essential, which is fortunate."></label>
         <label>Seconds to draw<input class="inp" data-f="q.duration" data-t="int" inputmode="numeric" value="${q.duration || 90}"></label>`;
     }
     const probs = problems(q);
@@ -209,7 +221,8 @@
         <div class="segs">${typeBtn("choice", "Multiple choice")}${typeBtn("number", "Closest number")}${typeBtn("draw", "Drawing round")}</div>
         ${q.type !== "draw" ? `<label>Round name (optional)<input class="inp" data-f="q.round" value="${esc(q.round || "")}" list="rounds" placeholder="e.g. Round 1 · The Numbers"></label>
         <datalist id="rounds">${rounds.map(r => `<option value="${esc(r)}">`).join("")}</datalist>
-        <label>Question<textarea class="inp" data-f="q.text" rows="2" placeholder="e.g. Which was our busiest month?">${esc(q.text || "")}</textarea></label>` : ""}
+        <label>Question<textarea class="inp" data-f="q.text" rows="2" placeholder="e.g. Which was our busiest month?">${esc(q.text || "")}</textarea></label>
+        <label>Funny line under the question <span class="hint">optional</span><input class="inp" data-f="q.quip" value="${esc(q.quip || "")}" placeholder="e.g. According to the specification, rather than the person who had to lift it."></label>` : ""}
         ${body}
         ${q.type !== "draw" ? `<label>The real story <span class="hint">shown after the reveal — the funny bit</span><textarea class="inp" data-f="q.funFact" rows="2" placeholder="e.g. November: 4,312 orders. Thanks, Black Friday.">${esc(q.funFact || "")}</textarea></label>
         <div class="grid3">
@@ -235,7 +248,7 @@
   function previewHtml(q) {
     if (q.type === "draw") return `<div class="pv-draw">✏️<b>DRAWING ROUND</b><span>Everyone gets a secret prompt</span></div>`;
     const head = `<div class="pv-top"><span class="pill">Q${qnum(qi)}</span>${q.double ? `<span class="pill hot">DOUBLE</span>` : ""}</div>
-      <div class="pv-q">${esc(q.text || "Your question…")}</div>`;
+      <div class="pv-q">${esc(q.text || "Your question…")}</div>${q.quip ? `<div class="pv-quip">${esc(q.quip)}</div>` : ""}`;
     if (q.type === "number") return head + `<div class="pv-num">${q.unit ? esc(q.unit) + ": " : ""}<i>type a number</i></div>` +
       (q.answer != null ? `<div class="pv-ans">Answer: <b>${fmt(q.answer)}</b></div>` : "");
     return head + `<div class="opts">${q.options.map((o, i) => String(o).trim() ? `<div class="opt c${i} ${q.answer === i ? "right" : ""}"><b>${LETTERS[i]}</b><span>${esc(o)}</span></div>` : "").join("")}</div>`;

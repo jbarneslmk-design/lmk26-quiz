@@ -55,7 +55,10 @@ All live state is a single JSON document in `quiz.game.tree`. Each write appends
 | `drawAssign/<r>/<pid>` | host | that player's prompt for drawing round `r` |
 | `drawings/<r>/<pid>` | player | `{img: JPEG data URL, prompt, at}` |
 | `dq/<r>` | host | guess-the-drawing questions generated for round `r` (these do contain answers, which is accepted) |
+| `meta` | host | the quiz's public words for phones: `{title, subtitle, rules, finale[]}` (written when the host page loads or reloads questions; never answers) |
 | `final` | host | `{stage 0–5, podium[], awards[]}`. Stages: 3rd → 2nd → winner → awards → gallery |
+
+Quiz-file extras: `quip` on a question (the joke line shown under it on phones and the host) or on a drawing round (shown while people draw); `rules` (shown in the lobby) and `finale` (closing lines with the awards). All of these are editable in the builder.
 
 Questions and answers are **not** in the tree. They're in `quiz.game.quizdef`, readable only with a host session (`host_get_quiz` / `host_put_quiz`).
 
@@ -109,7 +112,7 @@ With `autoAdvance` on (the default; a builder setting), the host page moves on b
 - **Automated:** `CHROME=/path/to/chrome python3 dev/play_test.py` plays a full phones-only game with 4 players (portraits, questions, a drawing round, podium and gallery). Screenshots go to `dev/shots/`. Run it after any change to host.js or player.js.
 
 ### Rules that bit us (keep them)
-1. **Bump `?v=N`** on every `<script>`/`<link>` in all three HTML files whenever JS or CSS changes, otherwise phones keep the old cached copy for up to 10 minutes. It's `?v=13` at the moment.
+1. **Bump `?v=N`** on every `<script>`/`<link>` in all three HTML files whenever JS or CSS changes, otherwise phones keep the old cached copy for up to 10 minutes. It's `?v=16` at the moment.
 2. **Never write `onkeydown = e => cond && action()`.** Returning `false` cancels the keystroke, so the box ignores typing. Use `e => { if (cond) action(); }`.
 3. **Don't send a `Content-Type` header to Neon**, because its CORS rules reject it from browsers. Use the `Neon-Connection-String`, `Neon-Raw-Text-Output: true` and `Neon-Array-Mode: true` headers, and put the query and params in the body.
 4. **Test with real key presses and taps**, not Playwright `fill()`, which skips key events and hid rule 2.

@@ -110,6 +110,7 @@
     const dur = q.duration || QUIZ.defaultDuration || 30;
     await B.set("current", {
       index: i, num: qnum(i), total: realQs().length, type: q.type, text: q.text,
+      quip: q.quip || null,
       drawingOf: q.drawingOf || null, drawRound: q.drawRound ?? null, artist: q.artist || null, drawMode: q.drawMode || null,
       options: q.type === "choice" ? q.options : null,
       unit: q.unit || null, image: q.image || null, round: q.round || null, double: !!q.double
@@ -148,7 +149,7 @@
     await B.remove("drawings/" + r); await B.remove("dq/" + r); if (DQ) delete DQ[r];
     await B.set("drawAssign/" + r, asg);
     const dur = q.duration || 90;
-    await B.set("current", { index: i, type: "draw", drawRound: r, portrait: !!q.portrait, text: q.text || "Drawing round", round: q.round || "Drawing round", total: realQs().length });
+    await B.set("current", { index: i, type: "draw", drawRound: r, portrait: !!q.portrait, quip: q.quip || null, text: q.text || "Drawing round", round: q.round || "Drawing round", total: realQs().length });
     await B.set("state", { phase: "draw", q: i, endsAt: B.now() + dur * 1000, duration: dur });
     cue("draw");
   }
@@ -474,7 +475,8 @@
     if (ph === "lobby") {
       const todo = Q().filter(q => q.todo).length;
       return `<section class="lobby">
-        <div class="hero"><h1 class="logo">${esc(QUIZ.title || "LMK 26")}</h1><p class="sub">${esc(QUIZ.subtitle || "")}</p></div>
+        <div class="hero"><h1 class="logo ${String(QUIZ.title || "").length > 12 ? "long" : ""}">${esc(QUIZ.title || "LMK 26")}</h1>${QUIZ.subtitle ? `<p class="sub">${esc(QUIZ.subtitle)}</p>` : ""}
+          ${rulesHtml(QUIZ.rules)}</div>
         <div class="joinbox card">
           <div class="qr">${qr(joinUrl())}</div>
           <div><p class="muted">Grab your phone and go to</p><p class="url">${esc(joinUrl().replace(/^https?:\/\//, ""))}</p>
@@ -487,9 +489,9 @@
       const dr = D[roundOf(Q()[S.q])] || {}, done = ps.filter(p => dr[p.id] && dr[p.id].img);
       return `<section class="qscreen drawscreen">
         ${(() => { const pq = Q()[S.q], portrait = !!pq.portrait, nFun = markers().filter(m => !m.portrait).length, k = markers().filter(m => !m.portrait).indexOf(pq);
-          return `<div class="qhead"><span class="pill hot">${portrait ? "SELF-PORTRAITS" : esc(nFun > 1 ? `DRAWING ROUND ${k + 1}` : "DRAWING ROUND")}</span></div>
+          return `<div class="qhead"><span class="pill hot">${portrait ? "SELF-PORTRAITS" : esc(pq.round && !/^drawing round$/i.test(pq.round) ? pq.round : nFun > 1 ? `DRAWING ROUND ${k + 1}` : "DRAWING ROUND")}</span></div>
         <h2 class="qtext">${ph === "draw" ? (portrait ? "Draw yourself — and write your name!" : "Grab your phone. Draw your secret prompt.") : "PENCILS DOWN"}</h2>
-        <p class="sub">${ph === "draw" ? (portrait ? "You've got 30 seconds. This is your picture for the rest of the night, so make it count." : "No words, no letters, no numbers. Just raw artistic talent.") : portrait ? `${done.length} self-portraits in. Gorgeous, every one of you.` : `${done.length} masterpieces received. Time to guess what on earth they are.`}</p>`; })()}
+        <p class="sub">${ph === "draw" ? (portrait ? "You've got 30 seconds. This is your picture for the rest of the night, so make it count." : esc(pq.quip || "No words, no letters, no numbers. Just raw artistic talent.")) : portrait ? `${done.length} self-portraits in. Gorgeous, every one of you.` : `${done.length} masterpieces received. Time to guess what on earth they are.`}</p>`; })()}
         <div class="qfoot">
           ${ph === "draw" ? `<div class="timer"><span id="tleft"></span></div>` : ""}
           <div class="answered"><strong>${done.length}/${ps.length}</strong> submitted
@@ -500,7 +502,7 @@
       const q = Q()[S.q], answered = ps.filter(p => A[p.id] && p.id !== q.artist), need = ps.filter(p => p.id !== q.artist).length;
       return `<section class="qscreen">
         ${qHead(q, S.q)}
-        <h2 class="qtext">${esc(q.text)}</h2>
+        <h2 class="qtext">${esc(q.text)}</h2>${q.quip ? `<p class="quip">${esc(q.quip)}</p>` : ""}
         ${q.drawingOf ? `<div class="revwrap">${art(q, true)}<div>${optionsHtml(q)}</div></div>` : `${art(q)}
         ${q.type === "choice" ? optionsHtml(q) : `<div class="numhint card">Type your best guess${q.unit ? ` (${esc(q.unit)})` : ""} — closest wins</div>`}`}
         <div class="qfoot">
@@ -526,6 +528,11 @@
     const r = (R[S.q] || {})[q.artist];
     return r ? `<p class="small center">🎨 <b>${esc(nameOf(q.artist))}</b> banks <b>+${fmt(r.pts)}</b> ${q.drawMode === "what" ? `for ${r.right} correct guess${r.right === 1 ? "" : "es"}` : "for everyone they fooled"}</p>` : "";
   }
+  // the quiz's own words: rules in the lobby, closing lines at the end
+  const rulesHtml = rules => { const lines = String(rules || "").split("\n").map(s => s.trim()).filter(Boolean);
+    return lines.length ? `<div class="card rules">${lines.map(l => `<p>${esc(l)}</p>`).join("")}</div>` : ""; };
+  const finaleHtml = () => { const lines = (QUIZ.finale || []).map(s => String(s).trim()).filter(Boolean);
+    return lines.length ? `<div class="card finale">${lines.map(l => `<p>${esc(l)}</p>`).join("")}<p class="xmas">Merry Christmas, you lot. 🎄</p></div>` : `<p class="zinger">Merry Christmas, you lot. 🎄</p>`; };
   function galleryHtml() {
     return `<div class="gallery">${allDrawings().map(d => `<figure><img src="${d.img}" alt=""><figcaption><b>${esc(nameOf(d.pid))}</b>${esc(d.prompt)}</figcaption></figure>`).join("")}</div>`;
   }
@@ -588,7 +595,7 @@
       ${st < 4 ? `<h2 class="title">${st >= 3 ? "WE HAVE A WINNER" : "THE FINAL COUNTDOWN"}</h2>
       <div class="podium">${slot(1, "p2")}${slot(0, "p1")}${slot(2, "p3")}</div>` : ""}
       ${st === 4 ? `<div class="awards">${(F.awards || []).map(a => `<div class="card award"><h3>${esc(a.title)}</h3>${av(a.pid, "md")}<p class="pname">${esc(a.name)}</p><p class="small">${esc(a.detail)}</p>${a.prize ? `<p class="prize">🎁 ${esc(a.prize)}</p>` : ""}</div>`).join("")}</div>
-        ${st < 5 ? `<p class="zinger">Merry Christmas, you lot. 🎄</p>` : ""}` : ""}
+        ${st < 5 ? finaleHtml() : ""}` : ""}
       ${st >= 5 ? `<h2 class="title sm">THE GALLERY</h2>${galleryHtml()}` : ""}
     </section>`;
   }
@@ -620,7 +627,7 @@
       try {
         const quiz = /^\s*[{[]/.test(text) ? JSON.parse(text) : new Function("window", text + "\n;return window.QUIZ;")({});
         if (!quiz || !Array.isArray(quiz.questions)) throw new Error("No questions found");
-        await B.hostPutQuiz(quiz); QUIZ = quiz; QSRC = "db"; menuOpen = false; render();
+        await B.hostPutQuiz(quiz); QUIZ = quiz; QSRC = "db"; menuOpen = false; render(); publishMeta();
       } catch (e) { alert("Couldn't read that quiz file: " + e.message); }
     };
   }
@@ -655,7 +662,7 @@
     if (act === "menu") { menuOpen = !menuOpen; render(); }
     if (act === "qr") { qrOpen = true; render(); }
     if (act === "reloadq") {
-      try { const fresh = await B.hostGetQuiz(); if (fresh) { QUIZ = fresh; QSRC = "db"; menuOpen = false; render(); alert(`Loaded ${fresh.questions.filter(q => q.type !== "draw").length} questions from the quiz database.`); } else alert("No questions saved yet."); }
+      try { const fresh = await B.hostGetQuiz(); if (fresh) { QUIZ = fresh; QSRC = "db"; menuOpen = false; render(); publishMeta(); alert(`Loaded ${fresh.questions.filter(q => q.type !== "draw").length} questions from the quiz database.`); } else alert("No questions saved yet."); }
       catch (e) { alert("Couldn't reload: " + e.message); }
     }
     if (act === "qrclose") { qrOpen = false; render(); }
@@ -687,6 +694,13 @@
   B.on("results", v => { R = v || {}; });
   B.on("scores", v => { SC = v || {}; render(); });
   let partied = false;
+  async function publishMeta() {
+    if (!QUIZ) return;
+    const meta = { title: QUIZ.title || "LMK 26", subtitle: QUIZ.subtitle || "", rules: QUIZ.rules || "", finale: (QUIZ.finale || []).filter(s => String(s).trim()) };
+    const cur = await B.get("meta");
+    if (JSON.stringify(cur) !== JSON.stringify(meta)) await B.set("meta", meta);
+  }
+  publishMeta();
   SFX.useClock(B.now);
   SFX.onChange(() => render());
   let lastFx = null, fxReady = false, lastCount = null;

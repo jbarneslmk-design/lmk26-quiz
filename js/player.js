@@ -36,7 +36,7 @@
   // stable "random" line per question so it doesn't change on refresh
   const line = (pool, salt) => { let h = 0; for (const c of pid + salt) h = (h * 31 + c.charCodeAt(0)) | 0; return pool[Math.abs(h) % pool.length]; };
 
-  let P = {}, SCALL = {}, scoresRev = 0, ANSQ = {}, RESQ = {}, unAQ = null;
+  let META = {}, P = {}, SCALL = {}, scoresRev = 0, ANSQ = {}, RESQ = {}, unAQ = null;
   function watchQ() {
     if (S.q === watchedQ) return;
     watchedQ = S.q; unA && unA(); unR && unR(); unAQ && unAQ(); MYANS = MYRES = null; ANSQ = {}; RESQ = {};
@@ -54,6 +54,10 @@
   const portraitOf = id => { const r = portraitRound(); return r == null ? null : B.peek(`drawings/${r}/${id}/img`) || null; };
   const nameOf = id => (P[id] && P[id].name) || (SCALL[id] && SCALL[id].name) || "Someone";
   const av = (id, cls) => NN.avatar(portraitOf(id), nameOf(id), cls);
+  const rulesCard = () => { const l = String(META.rules || "").split("\n").map(s => s.trim()).filter(Boolean);
+    return l.length ? `<div class="card rules">${l.map(x => `<p>${esc(x)}</p>`).join("")}</div>` : ""; };
+  const finaleCard = () => { const l = (META.finale || []).filter(Boolean);
+    return l.length ? `<div class="card finale">${l.map(x => `<p>${esc(x)}</p>`).join("")}<p class="xmas">Merry Christmas! 🎄</p></div>` : `<p class="msg center">Merry Christmas! 🎄</p>`; };
   const answeredCount = () => { const art = CUR && CUR.artist; const of = Object.keys(P).filter(id => id !== art).length; return [Object.keys(ANSQ).filter(id => id !== art && P[id]).length, of]; };
 
   async function join(name) {
@@ -111,6 +115,8 @@
     }
     if (ph === "lobby") return `<section class="wait center">
         <h2 class="title">YOU'RE IN</h2><p class="big">${esc(me.name)}</p>
+        ${META.title && META.title !== "LMK 26" ? `<div class="ptitle">${esc(META.title)}</div>` : ""}${META.subtitle ? `<p class="small">${esc(META.subtitle)}</p>` : ""}
+        ${rulesCard()}
         <p class="muted">Phones face up, drinks in hand. Waiting for the boss to start…</p>
         <p class="small"><span id="count">${count}</span> players ready</p>
         <div class="whohere">${Object.entries(P).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0)).map(([id, p]) => `<span class="${id === pid ? "mine" : ""}">${esc(p.name)}</span>`).join("")}</div>
@@ -120,6 +126,7 @@
       const drawn = Object.keys(P).filter(id => dr[id] && dr[id].img).length;
       if (MYDRAW && MYDRAW.img) return `<section class="wait center"><h2 class="title">${portrait ? "LOOKING GOOD" : "SUBMITTED"}</h2>
         <img class="drawing sm" src="${MYDRAW.img}" alt=""><p class="muted">${portrait ? "That's your picture for the rest of the night." : "A masterpiece. Keep a poker face — you'll be guessing everyone else's next."}</p>
+        ${!portrait && CUR.quip ? `<p class="quip">${esc(CUR.quip)}</p>` : ""}
         <p class="small">${drawn}/${Object.keys(P).length} finished</p></section>`;
       if (ph === "drawdone") return `<section class="wait center"><h2 class="title">PENCILS DOWN</h2><p class="muted">${strokes.length ? "Sending your drawing…" : "You didn't draw anything. Bold strategy."}</p></section>`;
       if (!MYPROMPT) return `<section class="wait center"><p class="muted">Getting your secret prompt…</p></section>`;
@@ -149,7 +156,7 @@
       const closed = ph === "closed" || B.now() > S.endsAt + 500;
       const top = `<div class="qhead"><span class="pill">Q${CUR.num || CUR.index + 1}/${CUR.total}</span>${CUR.double ? `<span class="pill hot">DOUBLE</span>` : ""}</div>
         <div class="tbar"><i id="tbar"></i></div>
-        <h2 class="qtext p">${esc(CUR.text)}</h2>${CUR.drawingOf ? (CURIMG ? `<img class="drawing sm" src="${CURIMG}" alt="">` : `<p class="muted small">Loading drawing…</p>`) : CUR.image ? `<img class="qimg" src="${esc(CUR.image)}" alt="">` : ""}`;
+        <h2 class="qtext p">${esc(CUR.text)}</h2>${CUR.quip ? `<p class="quip">${esc(CUR.quip)}</p>` : ""}${CUR.drawingOf ? (CURIMG ? `<img class="drawing sm" src="${CURIMG}" alt="">` : `<p class="muted small">Loading drawing…</p>`) : CUR.image ? `<img class="qimg" src="${esc(CUR.image)}" alt="">` : ""}`;
       if (MYANS) {
         const shown = CUR.type === "choice" ? `${LETTERS[MYANS.v]} · ${esc(CUR.options[MYANS.v])}` : `${fmt(MYANS.v)} ${esc(CUR.unit || "")}`;
         const [n, of] = answeredCount();
@@ -227,12 +234,12 @@
         <div class="ppod small">${podCard(1)}${podCard(2)}</div>${myLine}</section>`;
       if (st === 4) return `<section class="pfinal"><h2 class="title sm">SPECIAL AWARDS</h2>${myLine}
         <div class="pawards">${(F.awards || []).map(a => `<div class="card award ${a.pid === pid ? "me" : ""}"><h3>${esc(a.title)}</h3>${av(a.pid, "md")}<p class="pname">${esc(a.name)}${a.pid === pid ? " (you!)" : ""}</p><p class="small">${esc(a.detail)}</p>${a.prize ? `<p class="prize">🎁 ${esc(a.prize)}</p>` : ""}</div>`).join("") || "<p>No awards this time.</p>"}</div>
-        <p class="msg center">Merry Christmas! 🎄</p></section>`;
+        ${finaleCard()}</section>`;
       const all = B.peek("drawings") || {}, pr = portraitRound(), asg = B.peek("drawAssign") || {};
       const items = Object.entries(all).flatMap(([r, by]) => Object.entries(by || {}).filter(([, d]) => d && d.img).map(([id, d]) => ({ id, img: d.img, prompt: String(r) === String(pr) ? "Self-portrait" : d.prompt || ((asg[r] || {})[id]) || "" })));
       return `<section class="pfinal"><h2 class="title sm">THE GALLERY</h2>${myLine}
         <div class="gallery pgallery">${items.map(d => `<figure><img src="${d.img}" alt="" loading="lazy"><figcaption><b>${esc(nameOf(d.id))}</b>${esc(d.prompt)}</figcaption></figure>`).join("")}</div>
-        <p class="msg center">Merry Christmas! 🎄</p></section>`;
+        ${finaleCard()}</section>`;
     }
     return `<section class="wait center"><p class="muted">Hold tight…</p></section>`;
   }
@@ -380,6 +387,7 @@
     if (S.phase === "question" && S.q !== prev && navigator.vibrate) navigator.vibrate([60, 40, 60]);
     render();
   });
+  B.on("meta", v => { META = v || {}; lastKey = ""; render(); });
   B.on("current", v => {
     CUR = v;
     const want = v && v.drawingOf;
