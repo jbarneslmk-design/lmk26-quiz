@@ -19,7 +19,7 @@ STUCK = []   # steps that should have moved on by themselves but didn't
 async def check_fit(pg, who):
     """Record any screen that needs scrolling (the join screen and the gallery are allowed to)."""
     r = await pg.evaluate("""() => { const st = document.querySelector('.pstage');
-      if (!st || st.querySelector('.join, .pgallery')) return null;
+      if (!st || st.querySelector('.join, .pgallery, .psaid')) return null;
       const over = document.documentElement.scrollHeight - innerHeight;
       return over > 4 ? { over, screen: (st.firstElementChild && st.firstElementChild.className) || '?', zoom: st.style.zoom || '1' } : null; }""")
     if r: SCROLLS.setdefault(r["screen"], (who, r["over"], r["zoom"]))
@@ -90,7 +90,7 @@ async def main():
                     if i == 1 and "draw_screen" not in taken: taken.add("draw_screen"); await shot(pg, "02_drawing_screen")
                     await draw(pg, i, cur.get("portrait"))
                 continue
-            if "Reveal answer" in l or "Start guessing" in l or "Count the votes" in l:
+            if "Reveal answer" in l or "Start guessing" in l or "Count the votes" in l or "Lock in the answers" in l:
                 # these should happen automatically; give it 8 s before calling it stuck
                 for _ in range(16):
                     await host.wait_for_timeout(500)
@@ -101,11 +101,15 @@ async def main():
             if "Stop answers" in l:
                 await asyncio.sleep(1.3); cur = await host.evaluate("Backend.get('current')")
                 if "question" not in taken and not cur.get("drawingOf"): taken.add("question"); await shot(ps[1], "02_question")
+                if cur.get("whoSaid") and "whosaid" not in taken: taken.add("whosaid"); await shot(ps[1], "02_who_said_it")
                 for i, pg in enumerate(ps):
                     try:
                         o = pg.locator(".opt[data-v]")
                         if await o.count():
                             await (pg.tap(f'.opt[data-v="{QA[cur["text"]]}"]') if i == 0 and cur["text"] in QA else o.nth(random.randrange(await o.count())).tap(timeout=2500))
+                        elif await pg.locator("#ask").count():
+                            if "ask" not in taken and i == 1: taken.add("ask"); await shot(pg, "02_ask_screen")
+                            await pg.tap("#ask"); await pg.keyboard.type(["Lapland, obviously", "Somewhere with a heated pool", "Back to my mum's", "The Black Bull, permanently"][i]); await pg.tap("#askgo")
                         elif await pg.locator("#num").count():
                             await pg.tap("#num"); await pg.keyboard.type(str(18000 if i == 0 else random.randint(500, 60000))); await pg.tap("#numgo")
                     except Exception: pass

@@ -122,6 +122,20 @@
         <p class="small"><span id="count">${count}</span> players ready</p>
         <div class="whohere">${Object.entries(P).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0)).map(([id, p]) => `<span class="${id === pid ? "mine" : ""}">${esc(p.name)}</span>`).join("")}</div>
         <div class="card sharecard"><small>GET YOUR MATES IN</small><div class="qr">${joinQr()}</div><p class="muted small">Let them scan this</p></div></section>`;
+    // "Who said it?": everyone types a short answer
+    if ((ph === "question" || ph === "closed") && CUR && CUR.type === "ask") {
+      const [n, of] = answeredCount();
+      const top = `<div class="qhead"><span class="pill hot">WHO SAID IT?</span></div>
+        <div class="tbar"><i id="tbar"></i></div><h2 class="qtext p">${esc(CUR.text)}</h2>${CUR.quip ? `<p class="quip">${esc(CUR.quip)}</p>` : ""}`;
+      if (MYANS) return `<section class="q">${top}<div class="locked card"><small>YOUR ANSWER</small><b>${esc(MYANS.v)}</b>
+        <p class="muted">It might come back later. Act natural.</p><p class="roomcount"><b>${n}/${of}</b> answered</p></div></section>`;
+      if (ph === "closed" || B.now() > S.endsAt + 500) return `<section class="q">${top}<div class="locked card miss"><small>TIME'S UP</small><b>Too slow!</b><p class="muted">A person of mystery.</p></div></section>`;
+      return `<section class="q">${top}
+        <div class="card numbox"><input id="ask" class="big-input" maxlength="80" autocomplete="off" autocapitalize="sentences" placeholder="Your answer">
+        <button id="askgo" class="btn primary big">Lock it in</button><p class="muted small">Keep it short and funny. Someone might have to guess it was you.</p></div></section>`;
+    }
+    if (ph === "asked") return `<section class="wait center"><h2 class="title">ANSWERS IN</h2>
+        <p class="big">${S.count || 0} answer${S.count === 1 ? "" : "s"}</p><p class="muted">Some of these will come back to haunt you. Keep a poker face.</p></section>`;
     // a voted drawing round: everyone picks someone (not themselves) to draw
     if ((ph === "question" || ph === "closed") && CUR && CUR.type === "vote") {
       const [n, of] = answeredCount();
@@ -173,8 +187,8 @@
       </section>`;
     }
     if ((ph === "question" || ph === "closed") && CUR && CUR.artist === pid) {
-      return `<section class="q"><div class="qhead"><span class="pill hot">YOUR DRAWING</span></div>
-        ${CURIMG ? `<img class="drawing sm" src="${CURIMG}" alt="">` : ""}
+      return `<section class="q"><div class="qhead"><span class="pill hot">${CUR.whoSaid ? "YOUR ANSWER" : "YOUR DRAWING"}</span></div>
+        ${CUR.whoSaid ? `<blockquote class="quote">“${esc(CUR.quote)}”</blockquote>` : CURIMG ? `<img class="drawing sm" src="${CURIMG}" alt="">` : ""}
         <div class="locked card"><small>THIS ONE'S YOURS</small><b>Poker face. 😐</b><p class="muted">${CUR.drawMode === "who" ? "Points for everyone you fool." : "Points for every correct guess."}</p>
           <p class="roomcount"><b>${answeredCount()[0]}/${answeredCount()[1]}</b> locked in</p></div></section>`;
     }
@@ -182,7 +196,7 @@
       const closed = ph === "closed" || B.now() > S.endsAt + 500;
       const top = `<div class="qhead"><span class="pill">Q${CUR.num || CUR.index + 1}/${CUR.total}</span>${CUR.double ? `<span class="pill hot">DOUBLE</span>` : ""}</div>
         <div class="tbar"><i id="tbar"></i></div>
-        <h2 class="qtext p">${esc(CUR.text)}</h2>${CUR.quip ? `<p class="quip">${esc(CUR.quip)}</p>` : ""}${CUR.drawingOf ? (CURIMG ? `<img class="drawing sm" src="${CURIMG}" alt="">` : `<p class="muted small">Loading drawing…</p>`) : CUR.image ? `<img class="qimg" src="${esc(CUR.image)}" alt="">` : ""}`;
+        <h2 class="qtext p">${esc(CUR.text)}</h2>${CUR.quip ? `<p class="quip">${esc(CUR.quip)}</p>` : ""}${CUR.whoSaid ? `<blockquote class="quote">“${esc(CUR.quote)}”</blockquote>` : ""}${CUR.drawingOf ? (CURIMG ? `<img class="drawing sm" src="${CURIMG}" alt="">` : `<p class="muted small">Loading drawing…</p>`) : CUR.image ? `<img class="qimg" src="${esc(CUR.image)}" alt="">` : ""}`;
       if (MYANS) {
         const shown = CUR.type === "choice" ? `${LETTERS[MYANS.v]} · ${esc(CUR.options[MYANS.v])}` : `${fmt(MYANS.v)} ${esc(CUR.unit || "")}`;
         const [n, of] = answeredCount();
@@ -199,7 +213,7 @@
     if (ph === "reveal" && REV && REV.index === S.q) {
       const r = MYRES, num = REV.type === "number";
       let cls, big, msg;
-      if (r && r.artist) { cls = "win"; big = "YOUR ART"; msg = REV.drawMode === "what" ? `${r.right} ${r.right === 1 ? "person" : "people"} worked it out.` : "Points for everyone you fooled."; }
+      if (r && r.artist) { cls = "win"; big = REV.whoSaid ? "YOUR ANSWER" : "YOUR ART"; msg = REV.drawMode === "what" ? `${r.right} ${r.right === 1 ? "person" : "people"} worked it out.` : "Points for everyone you fooled."; }
       else if (!r) { cls = "miss"; big = "MISSED IT"; msg = line(LINES.none, "r" + S.q); }
       else if (num) {
         cls = r.ok || r.bullseye ? "win" : r.pts > 0 ? "meh" : "lose";
@@ -223,7 +237,7 @@
           ${sum.avg != null ? `<p class="small">Room average: <b>${fmt(Math.round(sum.avg))}</b></p>` : ""}</div>`;
       }
       const artRes = REV.artist ? RESQ[REV.artist] : null;
-      const artLine = artRes ? `<p class="artline">🎨 <b>${esc(nameOf(REV.artist))}</b> banks <b>+${fmt(artRes.pts)}</b> ${REV.drawMode === "what" ? `for ${artRes.right} correct guess${artRes.right === 1 ? "" : "es"}` : "for everyone they fooled"}</p>` : "";
+      const artLine = artRes ? `<p class="artline">${REV.whoSaid ? "🤫" : "🎨"} <b>${esc(nameOf(REV.artist))}</b> banks <b>+${fmt(artRes.pts)}</b> ${REV.drawMode === "what" ? `for ${artRes.right} correct guess${artRes.right === 1 ? "" : "es"}` : "for everyone they fooled"}</p>` : "";
       return `<section class="res ${cls} center">
         <h2 class="splash">${big}</h2>
         ${r ? `<p class="plus">+${fmt(r.pts)}</p>` : ""}
@@ -263,8 +277,12 @@
         ${finaleCard()}</section>`;
       const all = B.peek("drawings") || {}, pr = portraitRound(), asg = B.peek("drawAssign") || {};
       const items = Object.entries(all).flatMap(([r, by]) => Object.entries(by || {}).filter(([, d]) => d && d.img).map(([id, d]) => ({ id, img: d.img, prompt: String(r) === String(pr) ? "Self-portrait" : d.prompt || ((asg[r] || {})[id]) || "" })));
-      return `<section class="pfinal"><h2 class="title sm">THE GALLERY</h2>${myLine}
-        <div class="gallery pgallery">${items.map(d => `<figure><img src="${d.img}" alt="" loading="lazy"><figcaption><b>${esc(nameOf(d.id))}</b>${esc(d.prompt)}</figcaption></figure>`).join("")}</div>
+      // the gallery, then every "Who said it?" answer (both are allowed to scroll)
+      const said = F.said || [];
+      return `<section class="pfinal">${items.length ? `<h2 class="title sm">THE GALLERY</h2>` : ""}${myLine}
+        ${items.length ? `<div class="gallery pgallery">${items.map(d => `<figure><img src="${d.img}" alt="" loading="lazy"><figcaption><b>${esc(nameOf(d.id))}</b>${esc(d.prompt)}</figcaption></figure>`).join("")}</div>` : ""}
+        ${said.length ? `<h2 class="title sm">WHO SAID WHAT</h2><div class="said psaid">${said.map(s => `<div class="card saidq"><h3>${esc(s.text)}</h3>
+          <ul>${s.rows.map(r => `<li class="${r.pid === pid ? "me" : ""}"><b>${esc(r.name)}</b> ${esc(r.v)}</li>`).join("")}</ul></div>`).join("")}</div>` : ""}
         ${finaleCard()}</section>`;
     }
     return `<section class="wait center"><p class="muted">Hold tight…</p></section>`;
@@ -301,6 +319,11 @@
       const pwEl = $("#pw"); if (pwEl) pwEl.onkeydown = e => { if (e.key === "Enter") $("#nm").focus(); };
     }
     app.querySelectorAll(".opt[data-v]").forEach(b => (b.onclick = () => answer(+b.dataset.v)));
+    const ag = $("#askgo");
+    if (ag) {
+      const go = () => { const v = $("#ask").value.trim().replace(/\s+/g, " ").slice(0, 80); if (!v) { $("#ask").classList.add("shake"); setTimeout(() => $("#ask").classList.remove("shake"), 400); return; } answer(v); };
+      ag.onclick = go; $("#ask").onkeydown = e => { if (e.key === "Enter") go(); };
+    }
     app.querySelectorAll(".vopt[data-vote]").forEach(b => (b.onclick = () => answer(b.dataset.vote)));
     const ng = $("#numgo");
     if (ng) {
@@ -386,7 +409,7 @@
       cv.style.width = Math.max(180, Math.min(st.clientWidth, avail * CW / CH)) + "px";
       return;
     }
-    if (st.querySelector(".join, .pgallery")) return;
+    if (st.querySelector(".join, .pgallery, .psaid")) return;
     const avail = window.innerHeight - st.getBoundingClientRect().top - 6, h = st.scrollHeight;
     if (h > avail + 2) st.style.zoom = Math.max(0.66, avail / h).toFixed(3);
   }
