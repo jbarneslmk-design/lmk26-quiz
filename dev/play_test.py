@@ -15,12 +15,13 @@ QA = {"Which was our busiest month?": 3, "Who makes the best brew?": 1, "Longest
 W, H = (int(x) for x in os.environ.get("PHONE", "390x844").split("x"))
 PHONE = dict(viewport={"width": W, "height": H}, is_mobile=True, has_touch=True)
 SCROLLS = {}
+LAST = {}    # the final standings on the last page
 BOARDS = []  # where the leaderboard was shown
 STUCK = []   # steps that should have moved on by themselves but didn't
 async def check_fit(pg, who):
     """Record any screen that needs scrolling (the join screen and the gallery are allowed to)."""
     r = await pg.evaluate("""() => { const st = document.querySelector('.pstage');
-      if (!st || st.querySelector('.join, .pgallery, .psaid')) return null;
+      if (!st || st.querySelector('.join, .pgallery, .psaid, .pstand')) return null;
       const over = document.documentElement.scrollHeight - innerHeight;
       return over > 4 ? { over, screen: (st.firstElementChild && st.firstElementChild.className) || '?', zoom: st.style.zoom || '1' } : null; }""")
     if r: SCROLLS.setdefault(r["screen"], (who, r["over"], r["zoom"]))
@@ -134,7 +135,10 @@ async def main():
             if "Special awards" in l:
                 await asyncio.sleep(1.6); await shot(ps[0], "03_winner_own_phone"); await shot(ps[2], "04_winner_other_phone", True); await nxt(); continue
             if "wrap" in l:
-                await ps[1].wait_for_timeout(1500); await shot(ps[1], "05_gallery", True); break
+                await ps[1].wait_for_timeout(1500); await shot(ps[1], "05_gallery", True); await shot(host, "05_last_page_host", True)
+                LAST.update(await host.evaluate("({ host: [...document.querySelectorAll('.lb.standings li')].map(li => li.querySelector('.nm').textContent + ' ' + li.querySelector('.pts').textContent), phone: null })"))
+                LAST["phone"] = await ps[1].evaluate("[...document.querySelectorAll('.lb.pstand li')].map(li => li.querySelector('.nm').textContent + ' ' + li.querySelector('.pts').textContent)")
+                break
             await nxt()
         ans = await host.evaluate("Backend.get('answers').then(a => Object.fromEntries(Object.entries(a || {}).map(([q, x]) => [q, Object.keys(x || {}).length])))")
         print("answers per question:", ans)
@@ -149,6 +153,7 @@ async def main():
             return out; })""")
         print("Most & least questions:", chk or "none")
         print(f"phone {W}x{H}: screens that need scrolling:", SCROLLS or "none")
+        print("last page standings:", LAST or "none")
         print("leaderboards shown at steps:", BOARDS or "none")
         print("steps that didn't move on by themselves:", STUCK or "none")
         print("page errors:", errs or "none")

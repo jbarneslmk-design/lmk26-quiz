@@ -549,8 +549,9 @@
     }
   }
 
-  // the last stage shows the gallery and every "Who said it?" answer, when there are any
-  const finalMax = () => (allDrawings().length || (F && F.said && F.said.length) ? 5 : 4);
+  // the last stage shows the gallery and every "Who said it?" answer, when there are any, and
+  // always the final standings: everyone, highest score first
+  const finalMax = () => 5;
   async function backup() {
     try { localStorage.setItem("nn_backup_" + C.gameId, JSON.stringify(await B.get(""))); } catch { }
   }
@@ -593,7 +594,7 @@
     const label = {
       lobby: "Start the quiz ▶", draw: "Pencils down ■", drawdone: "Start guessing ▶", question: S.vote ? "Close the vote ■" : "Stop answers ■",
       closed: S.vote ? "Count the votes ▶" : S.ask ? "Lock in the answers ▶" : "Reveal answer ▶", voted: "Start drawing ▶", reveal: onward, board: onward, asked: onward,
-      final: !F ? "…" : F.stage >= finalMax() ? "That's a wrap" : ["Reveal 3rd place ▶", "Reveal 2nd place ▶", "Reveal the winner ▶", "Special awards ▶", allDrawings().length ? "The gallery ▶" : "Who said what ▶"][F.stage]
+      final: !F ? "…" : F.stage >= finalMax() ? "That's a wrap" : ["Reveal 3rd place ▶", "Reveal 2nd place ▶", "Reveal the winner ▶", "Special awards ▶", allDrawings().length ? "The gallery ▶" : "Final standings ▶"][F.stage]
     }[ph];
     const done = ph === "final" && F && F.stage >= finalMax();
     let live = "";
@@ -743,6 +744,12 @@
     return said.length ? `<h2 class="title sm">WHO SAID WHAT</h2><div class="said">${said.map(s => `<div class="card saidq"><h3>${esc(s.text)}</h3>
       <ul>${s.rows.map(r => `<li><b>${esc(r.name)}</b> ${esc(r.v)}</li>`).join("")}</ul></div>`).join("")}</div>` : "";
   }
+  // everyone, highest score first (a tie shares its place), at the very end of the night
+  function standingsHtml() {
+    const rows = Object.entries(SC).map(([id, s]) => ({ id, ...s })).sort((a, b) => a.rank - b.rank || b.total - a.total || String(a.name).localeCompare(b.name));
+    return rows.length ? `<h2 class="title sm">FINAL STANDINGS</h2><ol class="lb standings">${rows.map(r => `<li><span class="rk">${r.rank}</span>${av(r.id, "sm")}<span class="nm">${esc(r.name)}</span>
+      <span class="ok">${r.correct || 0} right</span><span class="pts">${fmt(r.total)}</span></li>`).join("")}</ol>` : "";
+  }
   function galleryHtml() {
     return `<div class="gallery">${allDrawings().map(d => `<figure><img src="${d.img}" alt=""><figcaption><b>${esc(nameOf(d.pid))}</b>${esc(d.prompt)}</figcaption></figure>`).join("")}</div>`;
   }
@@ -807,7 +814,7 @@
       ${st === 4 ? `<div class="awards">${(F.awards || []).map(a => `<div class="card award"><h3>${esc(a.title)}</h3>${av(a.pid, "md")}<p class="pname">${esc(a.name)}</p><p class="small">${esc(a.detail)}</p>${a.prize ? `<p class="prize">🎁 ${esc(a.prize)}</p>` : ""}</div>`).join("")}</div>
         ${st < 5 ? finaleHtml() : ""}` : ""}
       ${st >= 5 && allDrawings().length ? `<h2 class="title sm">THE GALLERY</h2>${galleryHtml()}` : ""}
-      ${st >= 5 ? saidHtml() : ""}
+      ${st >= 5 ? saidHtml() + standingsHtml() : ""}
     </section>`;
   }
 
