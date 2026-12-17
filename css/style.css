@@ -582,3 +582,24 @@ body.host { overflow-x: hidden; }
 .lobby .hero .sub { white-space: normal; max-width: 92%; }
 .ptitle { font-family: var(--head); text-transform: uppercase; font-size: 24px; line-height: 1.1; margin: 8px 12px 2px; color: var(--gold);
   -webkit-text-stroke: 1.5px var(--ink); paint-order: stroke fill; text-shadow: 3px 3px 0 var(--ink); }
+/* voted drawing rounds: pick who draws, then see who was picked */
+.vopts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.vopt { display: flex; align-items: center; gap: 8px; text-align: left; padding: 8px 10px; border-radius: 12px; border: 3px solid var(--ink);
+  background: #fff; color: var(--ink); font-size: 16px; font-weight: 800; cursor: pointer; box-shadow: var(--sh-sm); min-width: 0; }
+.vopt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vopt:nth-child(4n+1) { background: var(--pink); color: #fff; text-shadow: 1px 1px 0 var(--ink); }
+.vopt:nth-child(4n+2) { background: var(--teal); }
+.vopt:nth-child(4n+3) { background: var(--orange); }
+.vopt:nth-child(4n+4) { background: var(--green); }
+.vopt:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
+.locked b .av { vertical-align: middle; }
+.vgrid { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 10px auto 0; max-width: 1100px; }
+.vchip { display: inline-flex; align-items: center; gap: 8px; background: #fff; color: var(--ink); padding: 4px 14px 4px 4px; border-radius: 999px;
+  border: 3px solid var(--ink); font-weight: 800; font-size: clamp(15px, 1.4vw, 20px); }
+.vpicked { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; margin: 16px 0; }
+.vpick { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 18px; min-width: 150px; text-align: center; }
+.vpick:nth-child(2) { transform: rotate(1.2deg); } .vpick:nth-child(3) { transform: rotate(-1.2deg); }
+.vpick .pname { font-weight: 800; font-size: clamp(18px, 2vw, 28px); }
+body.player .vpicked { gap: 8px; margin: 10px 0; }
+body.player .vpick { min-width: 0; flex: 1 1 0; padding: 8px 6px; }
+body.player .vpick .pname { font-size: 15px; overflow-wrap: anywhere; }
