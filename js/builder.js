@@ -46,13 +46,13 @@
   }
   const save = () => { try { localStorage.setItem(DKEY, JSON.stringify({ quiz, at: Date.now(), view: view === "start" ? "settings" : view, qi })); } catch { } };
   const Q = () => quiz.questions;
-  // drawing rounds and "Who said it?" asks are steps, not numbered questions
-  const isReal = q => q.type !== "draw" && q.type !== "ask";
+  // drawing rounds, "Who said it?" asks and leaderboards are steps, not numbered questions
+  const isReal = q => q.type !== "draw" && q.type !== "ask" && q.type !== "board";
 
   // ---------- checks ----------
   function problems(q) {
     const p = [];
-    if (q.type === "draw") return p;
+    if (q.type === "draw" || q.type === "board") return p;
     if (!String(q.text || "").trim()) p.push("Type the question");
     if (q.type === "choice") {
       const filled = (q.options || []).filter(o => String(o).trim());
@@ -70,7 +70,7 @@
     if (draws && quiz.drawPrompts.filter(s => s.trim()).length < 1) p.push("The drawing rounds need some prompts");
     return p;
   }
-  const status = q => (q.type === "draw" ? "draw" : problems(q).length ? "bad" : q.todo ? "todo" : "ok");
+  const status = q => (q.type === "draw" || q.type === "board" ? "draw" : problems(q).length ? "bad" : q.todo ? "todo" : "ok");
 
   // ---------- clean export ----------
   function cleaned() {
@@ -83,7 +83,8 @@
       const o = {};
       if (q.round && q.round.trim()) o.round = q.round.trim();
       o.type = q.type;
-      o.text = q.type === "draw" ? (q.text && q.text.trim()) || "Drawing round" : String(q.text || "").trim();
+      o.text = q.type === "draw" ? (q.text && q.text.trim()) || "Drawing round" : q.type === "board" ? "Leaderboard" : String(q.text || "").trim();
+      if (q.type === "board") { delete o.round; return o; }
       if (q.type === "choice") {
         const opts = [], map = {};
         (q.options || []).forEach((t, i) => { if (String(t).trim()) { map[i] = opts.length; opts.push(String(t).trim()); } });
@@ -142,7 +143,7 @@
   }
 
   function nav() {
-    const chips = Q().map((q, i) => `<button class="chipq ${status(q)} ${view === "q" && qi === i ? "on" : ""}" data-go="q" data-i="${i}" title="${esc(q.text || "")}">${q.type === "draw" ? "✏️" : q.type === "ask" ? "💬" : qnum(i)}</button>`).join("");
+    const chips = Q().map((q, i) => `<button class="chipq ${status(q)} ${view === "q" && qi === i ? "on" : ""}" data-go="q" data-i="${i}" title="${esc(q.text || "")}">${q.type === "draw" ? "✏️" : q.type === "ask" ? "💬" : q.type === "board" ? "🏆" : qnum(i)}</button>`).join("");
     return `<nav class="bnav">
       <button class="step ${view === "settings" ? "on" : ""}" data-go="settings">Prizes & setup</button>
       <div class="chipsq">${chips}<button class="chipq add" data-act="addq" title="Add a question">+</button></div>
@@ -210,6 +211,8 @@
         <div class="grid2">
           <label>Seconds to answer<input class="inp" data-f="q.duration" data-t="int" inputmode="numeric" value="${q.duration || 45}"></label>
           <label>How many answers become questions<input class="inp" data-f="q.picks" data-t="int" inputmode="numeric" value="${q.picks || 5}"></label></div>`;
+    } else if (q.type === "board") {
+      body = `<div class="drawinfo">🏆 <b>The leaderboard is shown here.</b> Everyone sees the standings so far on their phone and the big screen, with arrows showing who has moved up or down since the last leaderboard. There's no leaderboard after the other questions, only where you put one. Use ↑ and ↓ to move it.</div>`;
     } else {
       body = `<div class="drawinfo">✏️ <b>A drawing round happens here.</b> ${quiz.drawing.pick !== "everyone"
         ? `Everyone votes for who should draw. The top ${quiz.drawing.drawers || 3} each get a secret prompt, and straight after, everyone else guesses "What is it?" for each drawing.`
@@ -221,15 +224,15 @@
     const probs = problems(q);
     return `<div class="bsplit">
       <section class="bcard card">
-        <div class="bhead"><h2 class="title sm">${q.type === "ask" ? "WHO SAID IT?" : q.type === "draw" ? `DRAWING ROUND${Q().filter(x => x.type === "draw").length > 1 ? " " + (Q().slice(0, qi + 1).filter(x => x.type === "draw").length) : ""}` : `QUESTION ${qnum(qi)}`} <small>${qi + 1} of ${n}</small></h2>
+        <div class="bhead"><h2 class="title sm">${q.type === "board" ? "LEADERBOARD" : q.type === "ask" ? "WHO SAID IT?" : q.type === "draw" ? `DRAWING ROUND${Q().filter(x => x.type === "draw").length > 1 ? " " + (Q().slice(0, qi + 1).filter(x => x.type === "draw").length) : ""}` : `QUESTION ${qnum(qi)}`} <small>${qi + 1} of ${n}</small></h2>
           <div class="tools">
             <button class="btn sm" data-act="up" ${qi === 0 ? "disabled" : ""} title="Move earlier">↑</button>
             <button class="btn sm" data-act="down" ${qi === n - 1 ? "disabled" : ""} title="Move later">↓</button>
             <button class="btn sm" data-act="dup">Duplicate</button>
             <button class="btn sm danger" data-act="del">Delete</button>
           </div></div>
-        <div class="segs">${typeBtn("choice", "Multiple choice")}${typeBtn("number", "Closest number")}${typeBtn("ask", "Who said it?")}${typeBtn("draw", "Drawing round")}</div>
-        ${q.type !== "draw" ? `<label>Round name (optional)<input class="inp" data-f="q.round" value="${esc(q.round || "")}" list="rounds" placeholder="e.g. Round 1 · The Numbers"></label>
+        <div class="segs">${typeBtn("choice", "Multiple choice")}${typeBtn("number", "Closest number")}${typeBtn("ask", "Who said it?")}${typeBtn("draw", "Drawing round")}${typeBtn("board", "Leaderboard")}</div>
+        ${q.type !== "draw" && q.type !== "board" ? `<label>Round name (optional)<input class="inp" data-f="q.round" value="${esc(q.round || "")}" list="rounds" placeholder="e.g. Round 1 · The Numbers"></label>
         <datalist id="rounds">${rounds.map(r => `<option value="${esc(r)}">`).join("")}</datalist>
         <label>Question<textarea class="inp" data-f="q.text" rows="2" placeholder="${q.type === "ask" ? "e.g. You can't live in Britain any more. Where are you moving to?" : "e.g. Which was our busiest month?"}">${esc(q.text || "")}</textarea></label>
         <label>Funny line under the question <span class="hint">optional</span><input class="inp" data-f="q.quip" value="${esc(q.quip || "")}" placeholder="e.g. According to the specification, rather than the person who had to lift it."></label>` : ""}
@@ -247,6 +250,7 @@
           <button class="btn" data-act="prev">← ${qi === 0 ? "Setup" : "Back"}</button>
           <div class="row">
             <button class="btn" data-act="addq">+ Add question</button>
+            <button class="btn" data-act="addboard">+ Add leaderboard</button>
             <button class="btn primary" data-act="next">${qi === n - 1 ? "Drawing prompts →" : "Next question →"}</button>
           </div>
         </div>
@@ -257,6 +261,7 @@
   const probsHtml = p => p.length ? `<div class="probs">⚠ ${p.map(esc).join(" · ")}</div>` : `<div class="probs ok">✓ Ready</div>`;
   function previewHtml(q) {
     if (q.type === "ask") return `<div class="pv-top"><span class="pill hot">WHO SAID IT?</span></div><div class="pv-q">${esc(q.text || "Your question…")}</div>${q.quip ? `<div class="pv-quip">${esc(q.quip)}</div>` : ""}<div class="pv-num"><i>type your answer</i></div>`;
+    if (q.type === "board") return `<div class="pv-draw">🏆<b>LEADERBOARD</b><span>The standings so far, and who has moved up or down</span></div>`;
     if (q.type === "draw") return `<div class="pv-draw">✏️<b>DRAWING ROUND</b><span>${quiz.drawing.pick !== "everyone" ? `Vote for who draws: the top ${quiz.drawing.drawers || 3} get a secret prompt` : "Everyone gets a secret prompt"}</span></div>`;
     const head = `<div class="pv-top"><span class="pill">Q${qnum(qi)}</span>${q.double ? `<span class="pill hot">DOUBLE</span>` : ""}</div>
       <div class="pv-q">${esc(q.text || "Your question…")}</div>${q.quip ? `<div class="pv-quip">${esc(q.quip)}</div>` : ""}`;
@@ -314,7 +319,7 @@
     return `<section class="bcard card">
       <h2 class="title sm">FINISH</h2>
       <ul class="summary">
-        <li><b>${real.length}</b> questions${(() => { const n = Q().filter(q => q.type === "draw").length; return n ? ` + ${n === 1 ? "a drawing round" : n + " drawing rounds"}` : ""; })()}${(() => { const n = Q().filter(q => q.type === "ask").length; return n ? ` + ${n} "Who said it?"` : ""; })()}</li>
+        <li><b>${real.length}</b> questions${(() => { const n = Q().filter(q => q.type === "draw").length; return n ? ` + ${n === 1 ? "a drawing round" : n + " drawing rounds"}` : ""; })()}${(() => { const n = Q().filter(q => q.type === "ask").length; return n ? ` + ${n} "Who said it?"` : ""; })()}${(() => { const n = Q().filter(q => q.type === "board").length; return n ? ` + ${n === 1 ? "a leaderboard" : n + " leaderboards"}` : ""; })()}</li>
         <li><b>${prizes}</b> of 3 prizes filled in</li>
         <li><b>${quiz.drawPrompts.filter(s => s.trim()).length}</b> drawing prompts</li>
         ${todo ? `<li class="warn-t">⚠ ${todo} still marked as placeholders</li>` : ""}
@@ -426,6 +431,7 @@
       if (t === "number") { delete q.options; q.answer = typeof q.answer === "number" && q.type === "number" ? q.answer : null; }
       if (t === "draw") { delete q.options; delete q.answer; q.duration = q.duration || 90; q.round = q.round || "Drawing round"; }
       if (t === "ask") { delete q.options; delete q.answer; q.duration = q.duration || 45; }
+      if (t === "board") { delete q.options; delete q.answer; delete q.duration; delete q.double; delete q.todo; }
       if ((q.type === "draw" || q.type === "ask") && t !== q.type) delete q.duration;
       q.type = t; save(); render(); return;
     }
@@ -436,9 +442,10 @@
       save(); render(); return;
     }
     if (act === "addq") { Q().splice(view === "q" ? qi + 1 : Q().length, 0, blankQ(q)); save(); return go("q", view === "q" ? qi + 1 : Q().length - 1); }
+    if (act === "addboard") { Q().splice(view === "q" ? qi + 1 : Q().length, 0, { type: "board", text: "Leaderboard" }); save(); return go("q", view === "q" ? qi + 1 : Q().length - 1); }
     if (act === "dup") { Q().splice(qi + 1, 0, clone(q)); save(); return go("q", qi + 1); }
     if (act === "del") {
-      if (!confirm(q.type === "draw" ? "Remove the drawing round?" : `Delete question ${qnum(qi)}?`)) return;
+      if (!confirm(q.type === "draw" ? "Remove the drawing round?" : q.type === "board" ? "Remove this leaderboard?" : `Delete question ${qnum(qi)}?`)) return;
       Q().splice(qi, 1); if (!Q().length) Q().push(blankQ()); save(); return go("q", Math.min(qi, Q().length - 1));
     }
     if (act === "up" || act === "down") {

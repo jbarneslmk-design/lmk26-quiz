@@ -15,6 +15,7 @@ QA = {"Which was our busiest month?": 3, "Who makes the best brew?": 1, "Longest
 W, H = (int(x) for x in os.environ.get("PHONE", "390x844").split("x"))
 PHONE = dict(viewport={"width": W, "height": H}, is_mobile=True, has_touch=True)
 SCROLLS = {}
+BOARDS = []  # where the leaderboard was shown
 STUCK = []   # steps that should have moved on by themselves but didn't
 async def check_fit(pg, who):
     """Record any screen that needs scrolling (the join screen and the gallery are allowed to)."""
@@ -115,9 +116,14 @@ async def main():
                     except Exception: pass
                 await host.wait_for_timeout(2500)  # everyone answered: it closes and reveals by itself
                 continue
-            if "Leaderboard" in l:
+            ph = (await host.evaluate("Backend.get('state')") or {}).get("phase")
+            if ph == "reveal":
                 cur = await host.evaluate("Backend.get('current')"); k = "draw" if cur.get("drawingOf") else cur["type"]
                 if k not in taken: taken.add(k); await ps[1].wait_for_timeout(1500); await shot(ps[1], "02_reveal_" + k, True)
+                await nxt(); continue
+            if ph == "board":  # only where the quiz has a Leaderboard step, never after every question
+                BOARDS.append((await host.evaluate("Backend.get('state')"))["q"])
+                await ps[1].wait_for_timeout(1500); await shot(ps[1], f"02_leaderboard_{len(BOARDS)}"); await shot(host, f"02_leaderboard_{len(BOARDS)}_host")
                 await nxt(); continue
             if "Reveal 2nd" in l or "Reveal the winner" in l:
                 await ps[1].wait_for_timeout(1500); await shot(ps[1], "03_podium_" + ("3rd" if "2nd" in l else "2nd")); await nxt(); continue
@@ -133,6 +139,7 @@ async def main():
         sc = await host.evaluate("Backend.get('scores')")
         print("final:", sorted((v["rank"], v["name"], v["total"]) for v in sc.values()))
         print(f"phone {W}x{H}: screens that need scrolling:", SCROLLS or "none")
+        print("leaderboards shown at steps:", BOARDS or "none")
         print("steps that didn't move on by themselves:", STUCK or "none")
         print("page errors:", errs or "none")
         await b.close()

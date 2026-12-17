@@ -22,8 +22,9 @@
   }
   B.onAuthLost = () => { localStorage.removeItem(PWKEY); location.reload(); };
 
-  let me, S = {}, CUR = null, REV = null, MYANS = null, MYRES = null, MYSC = null, F = null, count = 0, ready = 0;
+  let me, S = {}, CUR = null, REV = null, BOARD = null, MYANS = null, MYRES = null, MYSC = null, F = null, count = 0, ready = 0;
   let unA = null, unR = null, watchedQ = null, lastKey = "";
+  const moved = (id, rank) => { const was = BOARD && BOARD.index === S.q && BOARD.since && BOARD.since[id]; return was ? was - rank : 0; };
   let MYPROMPT = null, MYDRAW = null, CURIMG = null, unImg = null, imgOf = null, submitting = false, unPrompt = null, unMine = null;
   // strokes are kept per drawing round, so a refresh never loses a half-finished drawing
   let drawR = null, SKEY = "nn_strokes_" + C.gameId + AS + "_0";
@@ -251,9 +252,10 @@
       </section>`;
     }
     if (ph === "board") {
+      // places moved since the last leaderboard (the host works these out when it opens one)
       const rows = Object.entries(SCALL).map(([id, x]) => ({ id, ...x })).sort((a, b) => a.rank - b.rank || b.total - a.total);
       const top = rows.slice(0, 10), mine = rows.find(x => x.id === pid);
-      const row = x => { const mv = x.prevRank ? x.prevRank - x.rank : 0;
+      const row = x => { const mv = moved(x.id, x.rank);
         return `<li class="${x.id === pid ? "me" : ""}"><span class="rk">${x.rank}</span>${av(x.id, "sm")}<span class="nm">${esc(x.name)}</span>
           <span class="mv ${mv > 0 ? "up" : mv < 0 ? "down" : ""}">${mv > 0 ? "▲" + mv : mv < 0 ? "▼" + -mv : ""}</span><span class="pts">${fmt(x.total)}</span></li>`; };
       return `<section class="pboard"><h2 class="title sm">STANDINGS</h2>
@@ -296,7 +298,7 @@
     const choosing = S.phase === "question" && !MYANS && !(CUR && CUR.artist === pid);
     const roomKey = drawing || choosing ? "busy" : [Object.keys(P).length, Object.keys(ANSQ).length, Object.keys(RESQ).length, scoresRev,
       S.phase === "draw" || S.phase === "drawdone" ? Object.keys(B.peek(`drawings/${CUR && CUR.drawRound}`) || {}).length : 0].join(",");
-    const key = JSON.stringify([shareOpen, authed, gateErr, roomKey, !!me, me && me.name, S.phase, S.q, CUR && CUR.index, !!MYANS, MYRES, REV && REV.index, MYSC, F && F.stage, S.phase === "question" && B.now() > S.endsAt + 500, MYPROMPT, !!(MYDRAW && MYDRAW.img), !!CURIMG, CUR && CUR.drawingOf, CUR && VOTE[CUR.drawRound], CUR && CUR.drawers]);
+    const key = JSON.stringify([shareOpen, authed, gateErr, roomKey, !!me, me && me.name, S.phase, S.q, CUR && CUR.index, !!MYANS, MYRES, REV && REV.index, BOARD && BOARD.index, MYSC, F && F.stage, S.phase === "question" && B.now() > S.endsAt + 500, MYPROMPT, !!(MYDRAW && MYDRAW.img), !!CURIMG, CUR && CUR.drawingOf, CUR && VOTE[CUR.drawRound], CUR && CUR.drawers]);
     if (key === lastKey) { const c = $("#count"); c && (c.textContent = count); return; }
     lastKey = key;
     const drawingNow = (S.phase === "draw") && MYPROMPT && !(MYDRAW && MYDRAW.img) && me;
@@ -456,6 +458,7 @@
   });
 
   B.on("reveal", v => { REV = v; render(); });
+  B.on("board", v => { BOARD = v; render(); });
   B.on("vote", v => { VOTE = v || {}; render(); });
   B.on("scores", v => { SCALL = v || {}; MYSC = SCALL[pid] || null; scoresRev++; render(); });
   // ---------- sound: shared cues from the host, played at the same moment on every phone ----------
@@ -475,7 +478,7 @@
       }, Math.max(0, at - now - 300));
     } else if (v.name === "board") {
       SFX.playAt("board", at, now);
-      setTimeout(() => { if (MYSC && MYSC.prevRank && MYSC.rank < MYSC.prevRank) SFX.playAt("up", at + 1300, B.now()); }, Math.max(0, at - now));
+      setTimeout(() => { if (MYSC && moved(pid, MYSC.rank) > 0) SFX.playAt("up", at + 1300, B.now()); }, Math.max(0, at - now));
     } else if (v.name === "podium") {
       SFX.playAt("podium", at, now);
       if (v.pid === pid) SFX.playAt("place", at + 1500, now);

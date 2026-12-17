@@ -52,6 +52,7 @@ All live state is a single JSON document in `quiz.game.tree`. Each write appends
 | `results/<q>/<pid>` | host | `{pts, ok, v, secs or err, bullseye, artist, right}` |
 | `scores/<pid>` | host | totals, rank, prevRank, streak, best, fastest. Recomputed from all results on every reveal (idempotent) |
 | `reveal` | host | answer + summary for everyone (counts, who was right, fastest, closest, wildest, the real story) |
+| `board` | host | the latest Leaderboard step: `{index, ranks, since, after}` (`since` = ranks at the leaderboard before, for the ▲▼ arrows) |
 | `drawAssign/<r>/<pid>` | host | that player's prompt for drawing round `r` |
 | `drawings/<r>/<pid>` | player | `{img: JPEG data URL, prompt, at}` |
 | `vote/<r>` | host | a voted drawing round's result: `{drawers: [pid…], counts: {pid: votes}}` |
@@ -86,7 +87,7 @@ So **changing the questions mid-game shifts indices** and mixes things up. The b
 With `autoAdvance` on (the default; a builder setting), the host page moves on by itself. Once everyone has answered (or time's up), it reveals after 1.8 s (`maybeAutoAdvance`). Once everyone has sent a drawing, it's pencils down (`maybeAutoPencils`) and the quiz carries on. Reveal → standings → next question stay manual. Each automatic step re-reads `state` first, so it never fires twice. **Run only one host screen at a time**: two hosts would both try to move on.
 
 ### The flow (host.js `step()`)
-`lobby → [vote (question + closed with vote: true) → voted →] [draw → drawdone] → [ask (question + closed with ask: true) → asked] → question → closed → reveal → board → next…` and then `final` stages 0–5. A question closes when its timer ends or when everyone has answered (`autoCloseWhenAllAnswered`). Self-portrait rounds skip question generation. A `busy` flag stops double-taps from skipping a question.
+`lobby → [vote (question + closed with vote: true) → voted →] [draw → drawdone] → [ask (question + closed with ask: true) → asked] → question → closed → reveal → next…` A `board` phase comes only from a Leaderboard step (`type: "board"`, a marker like draw and ask): `startBoard` writes `board` = `{index, ranks, since}`, where `since` is the ranks at the previous leaderboard, so the arrows show movement since then. and then `final` stages 0–5. A question closes when its timer ends or when everyone has answered (`autoCloseWhenAllAnswered`). Self-portrait rounds skip question generation. A `busy` flag stops double-taps from skipping a question.
 
 ### Phones as the shared screen (player.js)
 `view()` renders by phase. `render()` only rebuilds the DOM when a **render key** changes. Live room numbers (answer counts, drawings done) are deliberately left out of the key while the player is drawing or choosing (`roomKey = "busy"`), so a redraw never kills a stroke or a half-typed number. Keep that rule.
@@ -117,7 +118,7 @@ With `autoAdvance` on (the default; a builder setting), the host page moves on b
 - **Automated:** `CHROME=/path/to/chrome python3 dev/play_test.py` plays a full phones-only game with 4 players (portraits, questions, a drawing round, podium and gallery). Screenshots go to `dev/shots/`. Run it after any change to host.js or player.js.
 
 ### Rules that bit us (keep them)
-1. **Bump `?v=N`** on every `<script>`/`<link>` in all three HTML files whenever JS or CSS changes, otherwise phones keep the old cached copy for up to 10 minutes. It's `?v=16` at the moment.
+1. **Bump `?v=N`** on every `<script>`/`<link>` in all three HTML files whenever JS or CSS changes, otherwise phones keep the old cached copy for up to 10 minutes. It's `?v=19` at the moment.
 2. **Never write `onkeydown = e => cond && action()`.** Returning `false` cancels the keystroke, so the box ignores typing. Use `e => { if (cond) action(); }`.
 3. **Don't send a `Content-Type` header to Neon**, because its CORS rules reject it from browsers. Use the `Neon-Connection-String`, `Neon-Raw-Text-Output: true` and `Neon-Array-Mode: true` headers, and put the query and params in the body.
 4. **Test with real key presses and taps**, not Playwright `fill()`, which skips key events and hid rule 2.

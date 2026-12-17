@@ -12,6 +12,8 @@ window.QUIZ = { title: "LMK 26", subtitle: "Local test", defaultDuration: 20,
     { round: "Round 1", type: "ask", text: "You can't live in Britain any more. Where are you moving to?", duration: 30 },
     { round: "Round 1", type: "number", text: "How many orders did we ship in 2026?", answer: 18450, unit: "orders" },
     { type: "draw", duration: 25 },
+    { type: "board", text: "Leaderboard" },
     { round: "Round 2", type: "choice", text: "Who makes the best brew?", options: ["Dave", "Sharon", "Kev", "Priya"], answer: 1 },
+    { type: "board", text: "Leaderboard" },
     { round: "Final", type: "choice", text: "Longest-serving customer?", options: ["Smiths", "Jones Ltd", "Acme", "Bloggs"], answer: 0, double: true }
   ] };
