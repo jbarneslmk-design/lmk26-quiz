@@ -442,6 +442,11 @@ body.host .topbar { position: sticky; top: 0; z-index: 8; }
   transform: rotate(var(--a)) translateY(calc(min(330px, 86vw) * -.53)); animation: twinkle 1s ease-in-out infinite var(--d); }
 @keyframes twinkle { 50% { opacity: .2; font-size: 18px; } }
 .hero { position: relative; animation: bounce .9s cubic-bezier(.3, 1.6, .5, 1) infinite alternate; }
+/* the lobby title: an even wobble, the same distance each side of level, around its own middle
+   (the winner's portrait keeps the bounce above; the rules card stays still so it can be read) */
+.lobby .hero { animation: none; }
+.lobby .hero .logo { transform-origin: 50% 50%; animation: wobble 2.4s ease-in-out infinite; }
+@keyframes wobble { 0%, 100% { rotate: -3deg; } 50% { rotate: 3deg; } }
 @keyframes bounce { from { transform: translateY(14px) rotate(-6deg) scale(.96); } to { transform: translateY(-16px) rotate(6deg) scale(1.06); } }
 .hero-av { width: min(190px, 50vw); height: min(190px, 50vw); border-width: 6px; box-shadow: 8px 8px 0 var(--ink); font-size: 70px; }
 .champ-title { font-family: var(--head); font-size: clamp(56px, 14vw, 110px); line-height: 1; margin-top: 10px; color: var(--gold);
@@ -454,7 +459,7 @@ body.host .topbar { position: sticky; top: 0; z-index: 8; }
 .confetti { position: fixed; inset: 0; pointer-events: none; z-index: 30; overflow: hidden; }
 .confetti i { position: absolute; top: -30px; border: 2px solid var(--ink); border-radius: 2px; animation: drop linear forwards; }
 @keyframes drop { to { transform: translateY(110vh) rotate(720deg); } }
-@media (prefers-reduced-motion: reduce) { .burst, .hero, .champ-title, .sparkles i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .burst, .hero, .lobby .hero .logo, .champ-title, .sparkles i { animation: none; } }
 .pod .av { margin-bottom: 4px; }
 .lb .av { margin-left: -6px; }
 
