@@ -42,7 +42,9 @@ The site is the files in this repository: no build step and no server. Pages is 
 5. **The drawing round:** first everyone votes on their phone for who should draw (20 seconds; you can't vote for yourself). The top 3 each get a secret, funny work-situation prompt and draw it on their phone (90 seconds by default), while everyone else's phone shows who's drawing. Drawings save as they go, so a phone that refreshes keeps the picture. Straight after, everyone else guesses *"What on earth is this?"* for each of the 3 drawings, and the artist earns up to 1,000 points, depending on what share of the room guesses it right. Ties in the vote are settled at random, and the same person can be picked again in a later round.
    In the builder (Drawing prompts → Who draws) you can switch back to **Everyone draws**: then the drawings come back spread through the quiz as *"What on earth is this?"* and *"Who drew this?"*, and with 15–20 people only 10 become questions (`maxQuestions`). **Every** drawing appears in the gallery at the end.
 6. **Who said it?** questions (💬 in the builder): everyone types a short answer on their phone, such as *"You can't live in Britain any more. Where are you moving to?"*. Five answers, picked at random, come back later in the quiz as *"Who said this?"* with 4 names; the person whose answer it is earns up to 1,000 points, depending on what share of the room they fool. Every answer goes up under **Who said what** at the very end.
-6. **Finale:** reveal 3rd, then 2nd, then the winner, each with their prize. Then the special awards (Fastest Finger, Hot Streak, Wildest Guess, Christmas Pudding for last place), then the gallery wall.
+   The "Who said this?" questions show the question everyone was first asked, above the answer.
+7. **Most & least** (📊 in the builder): everyone types a number on their phone, such as *"How many pairs of shoes do you own?"*. Later come *"Who owns the most?"* and *"Who owns the fewest?"* (you write both), each with 4 names: the highest, the lowest and 2 others. A tie for highest or lowest is settled at random. Both questions show the original question, and the reveal says what the person said. Every answer goes up under **Who said what** at the end.
+8. **Finale:** reveal 3rd, then 2nd, then the winner, each with their prize. Then the special awards (Fastest Finger, Hot Streak, Wildest Guess, Christmas Pudding for last place), then the gallery wall.
 7. Press **Save results** (top right) to download the full results, a scores spreadsheet (CSV) and a gallery page with every drawing.
 
 **Pub checklist:** ask the Black Bull for the Wi-Fi password and put it on the table cards, because phone signal in villages can be patchy. Bring a laptop charger and an HDMI cable, and check the TV input beforehand.
@@ -82,6 +84,7 @@ Write the quiz in `js/questions.js` **on your laptop**. It's deliberately not in
 - `todo: true` marks a placeholder. The host screen shows how many are left.
 - `drawPrompts` holds the secret drawing prompts. Have at least one per person. Write them as `"Prompt | look-alike | look-alike | look-alike"`: the look-alikes are near-misses that become the wrong answers, so the real one does not stand out. In the builder, **Drawing prompts → Use the LMK prompt pack** gives you 65 ready-made ones.
 - `{ type: "board" }` is a Leaderboard step: the standings so far, shown only there.
+- `{ type: "survey", text, unit, most, least }` is a Most & least: a number from everyone, then "most" and "least" questions.
 - `prizes` lists the podium prizes in order 1st, 2nd, 3rd.
 
 Players only ever receive each question as you show it, and the answer only when you reveal it.

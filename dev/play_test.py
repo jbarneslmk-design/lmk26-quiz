@@ -101,6 +101,8 @@ async def main():
                 continue
             if "Stop answers" in l:
                 await asyncio.sleep(1.3); cur = await host.evaluate("Backend.get('current')")
+                if cur.get("type") == "survey" and "survey" not in taken: taken.add("survey"); await shot(ps[1], "02_survey_screen")
+                if cur.get("survey") and "survey_q" not in taken: taken.add("survey_q"); await shot(ps[1], "02_survey_question"); await shot(host, "02_survey_question_host")
                 if "question" not in taken and not cur.get("drawingOf"): taken.add("question"); await shot(ps[1], "02_question")
                 if cur.get("whoSaid") and "whosaid" not in taken: taken.add("whosaid"); await shot(ps[1], "02_who_said_it")
                 for i, pg in enumerate(ps):
@@ -141,6 +143,11 @@ async def main():
         arts = await host.evaluate("Backend.get('results').then(R => Object.entries(R || {}).flatMap(([q, r]) => Object.values(r || {}).filter(x => x.artist).map(x => [+q, x.pts, x.right, x.wrong, x.of])))")
         print("artist / author scores [question, points, right, fooled, of]:", arts or "none")
         print("artist scores over 1,000 (should be none):", [a for a in arts if a[1] > 1000] or "none")
+        chk = await host.evaluate("""Promise.all([Backend.get('wq'), Backend.get('answers')]).then(([wq, ans]) => {
+            const out = [];
+            for (const list of Object.values(wq || {})) for (const q of list || []) if (q.survey) out.push({ text: q.text, options: q.options, right: q.options[q.answer], story: q.funFact });
+            return out; })""")
+        print("Most & least questions:", chk or "none")
         print(f"phone {W}x{H}: screens that need scrolling:", SCROLLS or "none")
         print("leaderboards shown at steps:", BOARDS or "none")
         print("steps that didn't move on by themselves:", STUCK or "none")
