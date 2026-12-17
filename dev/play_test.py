@@ -59,6 +59,16 @@ async def main():
         for _ in range(150):
             await host.wait_for_timeout(450); l = await label()
             for i, pg in enumerate(ps): await check_fit(pg, names[i])
+            if "Close the vote" in l:  # voted drawing round: every phone votes for someone else
+                await asyncio.sleep(1.3)
+                for i, pg in enumerate(ps):
+                    await pg.wait_for_selector(".vopt", timeout=8000)
+                    if "vote_screen" not in taken and i == 1: taken.add("vote_screen"); await shot(pg, "02_vote_screen")
+                    await pg.locator(".vopt").first.tap()
+                await host.wait_for_timeout(2500)  # everyone's voted: it closes and counts by itself
+                continue
+            if "Start drawing" in l:
+                await ps[1].wait_for_timeout(1200); await shot(ps[1], "02_vote_result"); await shot(host, "02_vote_result_host"); await nxt(); continue
             if "Pencils down" in l:
                 cur = await host.evaluate("Backend.get('current')"); key = f"drew{cur.get('drawRound')}"
                 if key in taken:  # already drew: should move on by itself once everyone's in
@@ -69,12 +79,18 @@ async def main():
                         STUCK.append("Pencils down (everyone had drawn)"); await nxt()
                     continue
                 taken.add(key); await asyncio.sleep(1.3)
+                drawers = cur.get("drawers")  # a voted round: only the chosen few draw
+                ids = await asyncio.gather(*(pg.evaluate("Object.keys(localStorage).filter(k => k.startsWith('nn_pid_')).map(k => localStorage.getItem(k))[0]") for pg in ps))
                 for i, pg in enumerate(ps):
+                    if drawers is not None and ids[i] not in drawers:
+                        await pg.wait_for_selector(".vpicked", timeout=8000)
+                        if "watch_screen" not in taken: taken.add("watch_screen"); await shot(pg, "02_watching_drawers")
+                        continue
                     await pg.wait_for_selector("#cv", timeout=8000)
                     if i == 1 and "draw_screen" not in taken: taken.add("draw_screen"); await shot(pg, "02_drawing_screen")
                     await draw(pg, i, cur.get("portrait"))
                 continue
-            if "Reveal answer" in l or "Start guessing" in l:
+            if "Reveal answer" in l or "Start guessing" in l or "Count the votes" in l:
                 # these should happen automatically; give it 8 s before calling it stuck
                 for _ in range(16):
                     await host.wait_for_timeout(500)

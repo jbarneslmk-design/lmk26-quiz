@@ -19,7 +19,7 @@
     title: "LMK 26", subtitle: "The LMK Christmas Quiz · Black Bull, Balsham", defaultDuration: 30, autoCloseWhenAllAnswered: true,
     prizes: [{ name: "", from: "" }, { name: "", from: "" }, { name: "", from: "" }],
     awards: { fastestFinger: true, hotStreak: true, wildestGuess: true, pudding: true },
-    drawing: { mode: "both", placement: "spread", guessDuration: 20, maxQuestions: 10, artistBonus: 150, fooledBonus: 100 },
+    drawing: { pick: "vote", drawers: 3, voteDuration: 20, mode: "both", placement: "spread", guessDuration: 20, maxQuestions: 10, artistBonus: 150, fooledBonus: 100 },
     drawPrompts: DEFAULT_PROMPTS,
     questions: [{ round: "Round 1", type: "choice", text: "", options: ["", "", "", ""], answer: null }]
   };
@@ -203,7 +203,9 @@
         <label>Unit (optional)<input class="inp" data-f="q.unit" value="${esc(q.unit || "")}" placeholder="e.g. orders, £, miles"></label></div>
         <p class="hint">Closest guess wins. Within 2% counts as spot on.</p>`;
     } else {
-      body = `<div class="drawinfo">✏️ <b>A drawing round happens here.</b> Everyone draws a secret prompt on their phone, and the drawings come back as "What is it?" / "Who drew it?" questions later in the quiz. Set the prompts under <a href="#" data-go="drawing">Drawing prompts</a>.</div>
+      body = `<div class="drawinfo">✏️ <b>A drawing round happens here.</b> ${quiz.drawing.pick !== "everyone"
+        ? `Everyone votes for who should draw. The top ${quiz.drawing.drawers || 3} each get a secret prompt, and straight after, everyone else guesses "What is it?" for each drawing.`
+        : `Everyone draws a secret prompt on their phone, and the drawings come back as "What is it?" / "Who drew it?" questions later in the quiz.`} Change how it works and set the prompts under <a href="#" data-go="drawing">Drawing prompts</a>.</div>
         <label>Round name<input class="inp" data-f="q.round" value="${esc(q.round || "")}" placeholder="e.g. Round 2 – Drawing Challenge"></label>
         <label>Funny line <span class="hint">shown while everyone draws</span><input class="inp" data-f="q.quip" value="${esc(q.quip || "")}" placeholder="e.g. Artistic ability is not essential, which is fortunate."></label>
         <label>Seconds to draw<input class="inp" data-f="q.duration" data-t="int" inputmode="numeric" value="${q.duration || 90}"></label>`;
@@ -246,7 +248,7 @@
   }
   const probsHtml = p => p.length ? `<div class="probs">⚠ ${p.map(esc).join(" · ")}</div>` : `<div class="probs ok">✓ Ready</div>`;
   function previewHtml(q) {
-    if (q.type === "draw") return `<div class="pv-draw">✏️<b>DRAWING ROUND</b><span>Everyone gets a secret prompt</span></div>`;
+    if (q.type === "draw") return `<div class="pv-draw">✏️<b>DRAWING ROUND</b><span>${quiz.drawing.pick !== "everyone" ? `Vote for who draws: the top ${quiz.drawing.drawers || 3} get a secret prompt` : "Everyone gets a secret prompt"}</span></div>`;
     const head = `<div class="pv-top"><span class="pill">Q${qnum(qi)}</span>${q.double ? `<span class="pill hot">DOUBLE</span>` : ""}</div>
       <div class="pv-q">${esc(q.text || "Your question…")}</div>${q.quip ? `<div class="pv-quip">${esc(q.quip)}</div>` : ""}`;
     if (q.type === "number") return head + `<div class="pv-num">${q.unit ? esc(q.unit) + ": " : ""}<i>type a number</i></div>` +
@@ -255,7 +257,7 @@
   }
 
   function drawingView() {
-    const d = quiz.drawing, drawAt = Q().map((q, i) => (q.type === "draw" ? i : -1)).filter(i => i >= 0), hasDraw = drawAt.length > 0, prompts = quiz.drawPrompts;
+    const d = quiz.drawing, voted = d.pick !== "everyone", drawAt = Q().map((q, i) => (q.type === "draw" ? i : -1)).filter(i => i >= 0), hasDraw = drawAt.length > 0, prompts = quiz.drawPrompts;
     return `<section class="bcard card">
       <h2 class="title sm">DRAWING PROMPTS</h2>
       ${hasDraw ? `<p>${drawAt.length === 1 ? "Your drawing round is" : `You have <b>${drawAt.length} drawing rounds</b>, at`} ${drawAt.map((i, k) => `<a href="#" data-go="q" data-i="${i}">position ${i + 1}</a>`).join(", ")} in the running order. Each round's drawings come back as questions before the next round starts.</p>
@@ -267,9 +269,20 @@
           ${withLike}/${live.length} of yours have look-alikes. Prompts without them get the closest-sounding other prompts instead.
           ${window.LMK_PROMPT_PACK ? `<div class="row packrow"><button class="btn sm primary" data-act="pack" data-mode="replace">Use the LMK prompt pack (${window.LMK_PROMPT_PACK.length}, all with look-alikes)</button>
             <button class="btn sm" data-act="pack" data-mode="add">Add the pack's prompts I don't have</button></div>` : ""}</div>`; })()}
-      <label>Secret prompts — one per line <span class="hint">${prompts.filter(s => s.trim()).length} prompts · aim for ${Math.max(1, drawAt.filter(i => !Q()[i].portrait).length) * 20} (about 20 per drawing round, so nobody gets a repeat)</span>
+      <label>Secret prompts — one per line <span class="hint">${prompts.filter(s => s.trim()).length} prompts · aim for ${Math.max(1, drawAt.filter(i => !Q()[i].portrait).length) * (voted ? Math.max(5, (d.drawers || 3) * 2) : 20)} (${voted ? "a few spare per drawing round" : "about 20 per drawing round"}, so nobody gets a repeat)</span>
         <textarea class="inp prompts" data-f="s.drawPrompts" data-t="lines" rows="12">${esc(prompts.join("\n"))}</textarea></label>
       <div class="grid2">
+        <label>Who draws<select class="inp" data-f="d.pick">
+          <option value="vote" ${voted ? "selected" : ""}>The room votes who draws</option>
+          <option value="everyone" ${voted ? "" : "selected"}>Everyone draws</option></select></label>
+      </div>
+      ${voted ? `<div class="grid2">
+        <label>How many people draw<input class="inp" data-f="d.drawers" data-t="int" inputmode="numeric" value="${d.drawers || 3}"></label>
+        <label>Seconds to vote<input class="inp" data-f="d.voteDuration" data-t="int" inputmode="numeric" value="${d.voteDuration || 20}"></label>
+        <label>Seconds to guess each drawing<input class="inp" data-f="d.guessDuration" data-t="int" inputmode="numeric" value="${d.guessDuration || 20}"></label>
+      </div>
+      <p class="hint">Nobody can vote for themselves, and ties are settled at random. The same person can be picked again in a later round. Each drawing comes back as "What is it?" straight after the round, and the artist gets points for every correct guess.</p>`
+      : `<div class="grid2">
         <label>Guessing style<select class="inp" data-f="d.mode">
           <option value="both" ${d.mode === "both" ? "selected" : ""}>Mix: "What is it?" and "Who drew it?"</option>
           <option value="what" ${d.mode === "what" ? "selected" : ""}>Only "What is it?"</option>
@@ -279,7 +292,7 @@
           <option value="after" ${d.placement === "after" ? "selected" : ""}>All together, straight after drawing</option></select></label>
         <label>Seconds to guess each drawing<input class="inp" data-f="d.guessDuration" data-t="int" inputmode="numeric" value="${d.guessDuration || 20}"></label>
         <label>Most drawings to turn into questions<input class="inp" data-f="d.maxQuestions" data-t="int" inputmode="numeric" value="${d.maxQuestions ?? 10}"></label>
-      </div>
+      </div>`}
       <p class="hint">Every drawing still goes up in the gallery at the end.</p>
       <div class="bfoot"><button class="btn" data-go="q" data-i="${Q().length - 1}">← Questions</button><button class="btn primary" data-go="finish">Finish →</button></div>
     </section>`;
@@ -352,7 +365,8 @@
   function bind() {
     app.querySelectorAll("[data-f]").forEach(el => {
       const t = el.dataset.t;
-      const h = () => { if (t === "bool") setField(el.dataset.f, el.checked, "bool"); else setField(el.dataset.f, el.value, t); refreshLive(); };
+      const h = () => { if (t === "bool") setField(el.dataset.f, el.checked, "bool"); else setField(el.dataset.f, el.value, t); refreshLive();
+        if (el.dataset.f === "d.pick") render(); }; // the settings below it change with who draws
       el.addEventListener(el.type === "checkbox" || el.type === "radio" || el.tagName === "SELECT" ? "change" : "input", h);
     });
     app.querySelectorAll("input[id^=pin]").forEach(el => el.addEventListener("keydown", e => { if (e.key === "Enter") app.querySelector(`[data-pin="${el.id}"]`).click(); }));

@@ -36,7 +36,8 @@
   // stable "random" line per question so it doesn't change on refresh
   const line = (pool, salt) => { let h = 0; for (const c of pid + salt) h = (h * 31 + c.charCodeAt(0)) | 0; return pool[Math.abs(h) % pool.length]; };
 
-  let META = {}, P = {}, SCALL = {}, scoresRev = 0, ANSQ = {}, RESQ = {}, unAQ = null;
+  let META = {}, P = {}, SCALL = {}, scoresRev = 0, ANSQ = {}, RESQ = {}, unAQ = null, VOTE = {};
+  const listNames = ids => { const n = ids.map(id => nameOf(id)); return n.length > 1 ? n.slice(0, -1).join(", ") + " and " + n.at(-1) : n[0] || "Nobody"; };
   function watchQ() {
     if (S.q === watchedQ) return;
     watchedQ = S.q; unA && unA(); unR && unR(); unAQ && unAQ(); MYANS = MYRES = null; ANSQ = {}; RESQ = {};
@@ -121,13 +122,38 @@
         <p class="small"><span id="count">${count}</span> players ready</p>
         <div class="whohere">${Object.entries(P).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0)).map(([id, p]) => `<span class="${id === pid ? "mine" : ""}">${esc(p.name)}</span>`).join("")}</div>
         <div class="card sharecard"><small>GET YOUR MATES IN</small><div class="qr">${joinQr()}</div><p class="muted small">Let them scan this</p></div></section>`;
+    // a voted drawing round: everyone picks someone (not themselves) to draw
+    if ((ph === "question" || ph === "closed") && CUR && CUR.type === "vote") {
+      const [n, of] = answeredCount();
+      const top = `<div class="qhead"><span class="pill hot">${esc(String(CUR.round || "Drawing round").toUpperCase())}</span></div>
+        <div class="tbar"><i id="tbar"></i></div><h2 class="qtext p">Who should draw?</h2>`;
+      if (MYANS) return `<section class="q">${top}<div class="locked card"><small>VOTE IN</small><b>${av(MYANS.v, "sm")} ${esc(nameOf(MYANS.v))}</b>
+        <p class="muted">The top ${CUR.pick || 3} get a secret prompt. Act innocent.</p><p class="roomcount"><b>${n}/${of}</b> voted</p></div></section>`;
+      if (ph === "closed" || B.now() > S.endsAt + 500) return `<section class="q">${top}<div class="locked card miss"><small>VOTING'S CLOSED</small><b>No vote from you.</b><p class="muted">The room will decide without you.</p></div></section>`;
+      const others = Object.entries(P).filter(([id]) => id !== pid).sort((a, b) => a[1].name.localeCompare(b[1].name));
+      return `<section class="q">${top}<p class="muted small center">The top ${CUR.pick || 3} draw, everyone else guesses.</p>
+        <div class="vopts">${others.map(([id, p]) => `<button class="vopt" data-vote="${esc(id)}">${av(id, "xs")}<span>${esc(p.name)}</span></button>`).join("") || `<p class="muted">Nobody else here yet!</p>`}</div></section>`;
+    }
+    if (ph === "voted" && CUR) {
+      const v = VOTE[CUR.drawRound] || {}, ids = v.drawers || [];
+      if (ids.includes(pid)) return `<section class="wait center"><h2 class="title">YOU'VE BEEN PICKED!</h2>
+        <p class="big">The room has spoken.</p><p class="muted">${(v.counts || {})[pid] || 0} ${((v.counts || {})[pid] || 0) === 1 ? "person wants" : "people want"} to see you draw. Your secret prompt is coming.</p></section>`;
+      return `<section class="wait center"><h2 class="title sm">THE PEOPLE HAVE SPOKEN</h2>
+        <div class="vpicked">${ids.map(id => `<div class="card vpick">${av(id, "md")}<div class="pname">${esc(nameOf(id))}</div><div class="small">${(v.counts || {})[id] || 0} vote${((v.counts || {})[id] || 0) === 1 ? "" : "s"}</div></div>`).join("")}</div>
+        <p class="muted">${ids.length ? "They draw, you guess. Get your guessing face on." : "Counting the votes…"}</p></section>`;
+    }
     if ((ph === "draw" || ph === "drawdone") && CUR) {
       const portrait = !!CUR.portrait, dr = B.peek(`drawings/${CUR.drawRound ?? 0}`) || {};
-      const drawn = Object.keys(P).filter(id => dr[id] && dr[id].img).length;
+      const who = CUR.drawers ? CUR.drawers : Object.keys(P);
+      const drawn = who.filter(id => dr[id] && dr[id].img).length;
+      if (CUR.drawers && !CUR.drawers.includes(pid)) return `<section class="wait center"><h2 class="title sm">${ph === "draw" ? "THEY'RE DRAWING" : "PENCILS DOWN"}</h2>
+        <div class="vpicked">${CUR.drawers.map(id => `<div class="card vpick">${av(id, "md")}<div class="pname">${esc(nameOf(id))}</div><div class="small">${dr[id] && dr[id].img ? "Done ✓" : "Drawing…"}</div></div>`).join("")}</div>
+        <p class="muted">${ph === "draw" ? `${esc(listNames(CUR.drawers))} ${CUR.drawers.length === 1 ? "has" : "have"} a secret prompt. You'll be guessing what they drew next.` : "Get ready to guess."}</p>
+        ${CUR.quip ? `<p class="quip">${esc(CUR.quip)}</p>` : ""}</section>`;
       if (MYDRAW && MYDRAW.img) return `<section class="wait center"><h2 class="title">${portrait ? "LOOKING GOOD" : "SUBMITTED"}</h2>
-        <img class="drawing sm" src="${MYDRAW.img}" alt=""><p class="muted">${portrait ? "That's your picture for the rest of the night." : "A masterpiece. Keep a poker face — you'll be guessing everyone else's next."}</p>
+        <img class="drawing sm" src="${MYDRAW.img}" alt=""><p class="muted">${portrait ? "That's your picture for the rest of the night." : `A masterpiece. Keep a poker face — you'll be guessing ${CUR.drawers ? "the others'" : "everyone else's"} next.`}</p>
         ${!portrait && CUR.quip ? `<p class="quip">${esc(CUR.quip)}</p>` : ""}
-        <p class="small">${drawn}/${Object.keys(P).length} finished</p></section>`;
+        <p class="small">${drawn}/${who.length} finished</p></section>`;
       if (ph === "drawdone") return `<section class="wait center"><h2 class="title">PENCILS DOWN</h2><p class="muted">${strokes.length ? "Sending your drawing…" : "You didn't draw anything. Bold strategy."}</p></section>`;
       if (!MYPROMPT) return `<section class="wait center"><p class="muted">Getting your secret prompt…</p></section>`;
       return `<section class="draw">
@@ -252,7 +278,7 @@
     const choosing = S.phase === "question" && !MYANS && !(CUR && CUR.artist === pid);
     const roomKey = drawing || choosing ? "busy" : [Object.keys(P).length, Object.keys(ANSQ).length, Object.keys(RESQ).length, scoresRev,
       S.phase === "draw" || S.phase === "drawdone" ? Object.keys(B.peek(`drawings/${CUR && CUR.drawRound}`) || {}).length : 0].join(",");
-    const key = JSON.stringify([shareOpen, authed, gateErr, roomKey, !!me, me && me.name, S.phase, S.q, CUR && CUR.index, !!MYANS, MYRES, REV && REV.index, MYSC, F && F.stage, S.phase === "question" && B.now() > S.endsAt + 500, MYPROMPT, !!(MYDRAW && MYDRAW.img), !!CURIMG, CUR && CUR.drawingOf]);
+    const key = JSON.stringify([shareOpen, authed, gateErr, roomKey, !!me, me && me.name, S.phase, S.q, CUR && CUR.index, !!MYANS, MYRES, REV && REV.index, MYSC, F && F.stage, S.phase === "question" && B.now() > S.endsAt + 500, MYPROMPT, !!(MYDRAW && MYDRAW.img), !!CURIMG, CUR && CUR.drawingOf, CUR && VOTE[CUR.drawRound], CUR && CUR.drawers]);
     if (key === lastKey) { const c = $("#count"); c && (c.textContent = count); return; }
     lastKey = key;
     const drawingNow = (S.phase === "draw") && MYPROMPT && !(MYDRAW && MYDRAW.img) && me;
@@ -275,6 +301,7 @@
       const pwEl = $("#pw"); if (pwEl) pwEl.onkeydown = e => { if (e.key === "Enter") $("#nm").focus(); };
     }
     app.querySelectorAll(".opt[data-v]").forEach(b => (b.onclick = () => answer(+b.dataset.v)));
+    app.querySelectorAll(".vopt[data-vote]").forEach(b => (b.onclick = () => answer(b.dataset.vote)));
     const ng = $("#numgo");
     if (ng) {
       const go = () => { const v = parseNum($("#num").value); if (v == null) { $("#num").classList.add("shake"); setTimeout(() => $("#num").classList.remove("shake"), 400); return; } answer(v); };
@@ -338,7 +365,9 @@
   // while waiting for others to finish drawing, keep the "x/y finished" count fresh (cheap: no pictures copied)
   let lastDrawn = -1;
   function drawProgress() {
-    if (!(S.phase === "draw" || S.phase === "drawdone") || !(MYDRAW && MYDRAW.img) || !CUR) return;
+    if (!(S.phase === "draw" || S.phase === "drawdone") || !CUR) return;
+    const watching = CUR.drawers && !CUR.drawers.includes(pid); // a voted round, and I'm not drawing
+    if (!(MYDRAW && MYDRAW.img) && !watching) return;
     const n = Object.keys(B.peek(`drawings/${CUR.drawRound ?? 0}`) || {}).length;
     if (n !== lastDrawn) { lastDrawn = n; render(); }
   }
@@ -404,6 +433,7 @@
   });
 
   B.on("reveal", v => { REV = v; render(); });
+  B.on("vote", v => { VOTE = v || {}; render(); });
   B.on("scores", v => { SCALL = v || {}; MYSC = SCALL[pid] || null; scoresRev++; render(); });
   // ---------- sound: shared cues from the host, played at the same moment on every phone ----------
   SFX.useClock(B.now);
