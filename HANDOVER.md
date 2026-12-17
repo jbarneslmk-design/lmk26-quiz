@@ -45,7 +45,7 @@ All live state is a single JSON document in `quiz.game.tree`. Each write appends
 
 | Path | Written by | Contents |
 |---|---|---|
-| `state` | host | `{phase, q, endsAt, duration}`. Phase is one of `lobby · draw · drawdone · question · closed · voted · reveal · board · final`. `vote: true` marks a drawing round's vote |
+| `state` | host | `{phase, q, endsAt, duration}`. Phase is one of `lobby · draw · drawdone · question · closed · voted · asked · reveal · board · final`. `vote: true` marks a drawing round's vote, `ask: true` a "Who said it?" ask |
 | `current` | host | the question as players see it: text, options, type, `drawingOf`, `drawRound`, `artist`, `portrait`… **no answer** |
 | `players/<pid>` | player | `{name, joinedAt}`. `pid` is random and kept in the phone's localStorage |
 | `answers/<q>/<pid>` | player | `{v, at}`. Written once; `at` is server time |
@@ -55,6 +55,7 @@ All live state is a single JSON document in `quiz.game.tree`. Each write appends
 | `drawAssign/<r>/<pid>` | host | that player's prompt for drawing round `r` |
 | `drawings/<r>/<pid>` | player | `{img: JPEG data URL, prompt, at}` |
 | `vote/<r>` | host | a voted drawing round's result: `{drawers: [pid…], counts: {pid: votes}}` |
+| `wq/<k>` | host | "Who said this?" questions made from ask number `k`'s answers (these contain answers) |
 | `dq/<r>` | host | guess-the-drawing questions generated for round `r` (these do contain answers, which is accepted) |
 | `meta` | host | the quiz's public words for phones: `{title, subtitle, rules, finale[]}` (written when the host page loads or reloads questions; never answers) |
 | `final` | host | `{stage 0–5, podium[], awards[]}`. Stages: 3rd → 2nd → winner → awards → gallery |
@@ -68,6 +69,7 @@ Questions and answers are **not** in the tree. They're in `quiz.game.quizdef`, r
 `state.q` is an index into `Q()`, which is built at runtime:
 1. `baseQs()` = an automatic **self-portrait** draw marker prepended (unless `portraitRound: false`), then `QUIZ.questions`.
 2. After each drawing round `r` finishes, its generated `dq/r` questions are spliced in, either spread among the questions up to the next drawing marker or all together (`drawing.placement`). A voted round's questions always come straight after it.
+3. After each **ask** (`type: "ask"`, "Who said it?") closes, its `wq/k` questions are spread through the rest of the quiz (`spreadAsks`): each goes just before an ordinary question after it, never straight after the ask or after the last question. Placing them by ordinary questions only keeps earlier indices stable when later rounds add questions.
 
 So **changing the questions mid-game shifts indices** and mixes things up. The builder warns about this; only edit between games.
 
@@ -76,6 +78,7 @@ So **changing the questions mid-game shifts indices** and mixes things up. The b
 - **Number:** 1000 if within `tolerance` (default 2%), otherwise 800 × (1 − err ÷ `zeroAt` (0.5)), plus 200 for the closest guess.
 - **Drawing prompts** are `"Prompt | look-alike | look-alike | look-alike"`. Players only see the first part. On "What is it?", the wrong answers are that prompt's look-alikes; when there are fewer than 3, `lookalikes()` fills in the closest-sounding other prompts (shared words, `NN.alike`). This stops the real answer standing out.
 - **Voted drawing rounds** (`drawing.pick: "vote"`, the default; `"everyone"` is the old way where everyone draws): the round starts with a vote, an ordinary open question at the drawing marker's index whose answers are player ids, so the database's answer-once rule covers it with no Neon change. Nobody's vote for themselves counts; most votes win, ties at random (`tallyVote`); `drawing.drawers` (3) draw, with `voteDuration` (20 s). Only they get a prompt (`drawAssign`), everyone else's phone shows who is drawing, and every drawing comes back straight after as "What is it?" (`maxQuestions` and `mode` only apply when everyone draws). The same person can be picked again in a later round. Self-portraits are always everyone.
+- **"Who said it?"** (`type: "ask"`): everyone types a short answer (an open question at the ask's index; answers are text, max 80 characters, so the database's answer-once rule and 200-byte limit cover it: no Neon change). When it closes, `picks` (5) answers picked at random become "Who said this?" choice questions with the person and 3 other names (`buildAskQs`); they're `artist`/`drawMode: "who"` questions, so the person can't answer and gets `fooledBonus` (100) per person fooled. Every answer is listed under **Who said what** at the last final stage (`final.said`).
 - **Drawing questions:** the artist can't answer. They get `artistBonus` (150) per correct "what is it?" and `fooledBonus` (100) per person fooled on "who drew it?".
 - **Awards:** Fastest Finger, Hot Streak (3+), Wildest Guess (over 25% off), and Christmas Pudding (last place, only with 5+ players).
 
@@ -83,7 +86,7 @@ So **changing the questions mid-game shifts indices** and mixes things up. The b
 With `autoAdvance` on (the default; a builder setting), the host page moves on by itself. Once everyone has answered (or time's up), it reveals after 1.8 s (`maybeAutoAdvance`). Once everyone has sent a drawing, it's pencils down (`maybeAutoPencils`) and the quiz carries on. Reveal → standings → next question stay manual. Each automatic step re-reads `state` first, so it never fires twice. **Run only one host screen at a time**: two hosts would both try to move on.
 
 ### The flow (host.js `step()`)
-`lobby → [vote (question + closed with vote: true) → voted →] [draw → drawdone] → question → closed → reveal → board → next…` and then `final` stages 0–5. A question closes when its timer ends or when everyone has answered (`autoCloseWhenAllAnswered`). Self-portrait rounds skip question generation. A `busy` flag stops double-taps from skipping a question.
+`lobby → [vote (question + closed with vote: true) → voted →] [draw → drawdone] → [ask (question + closed with ask: true) → asked] → question → closed → reveal → board → next…` and then `final` stages 0–5. A question closes when its timer ends or when everyone has answered (`autoCloseWhenAllAnswered`). Self-portrait rounds skip question generation. A `busy` flag stops double-taps from skipping a question.
 
 ### Phones as the shared screen (player.js)
 `view()` renders by phase. `render()` only rebuilds the DOM when a **render key** changes. Live room numbers (answer counts, drawings done) are deliberately left out of the key while the player is drawing or choosing (`roomKey = "busy"`), so a redraw never kills a stroke or a half-typed number. Keep that rule.

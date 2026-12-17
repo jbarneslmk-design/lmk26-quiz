@@ -9,6 +9,7 @@ window.QUIZ = { title: "LMK 26", subtitle: "Local test", defaultDuration: 20,
   prizes: [{ name: "Luxury hamper", from: "Smiths Foods" }, { name: "Bottle of fizz" }, { name: "Box of chocolates" }],
   questions: [
     { round: "Round 1", type: "choice", text: "Which was our busiest month?", options: ["January", "March", "July", "November"], answer: 3, funFact: "November: 4,312 orders." },
+    { round: "Round 1", type: "ask", text: "You can't live in Britain any more. Where are you moving to?", duration: 30 },
     { round: "Round 1", type: "number", text: "How many orders did we ship in 2026?", answer: 18450, unit: "orders" },
     { type: "draw", duration: 25 },
     { round: "Round 2", type: "choice", text: "Who makes the best brew?", options: ["Dave", "Sharon", "Kev", "Priya"], answer: 1 },

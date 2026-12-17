@@ -46,6 +46,8 @@
   }
   const save = () => { try { localStorage.setItem(DKEY, JSON.stringify({ quiz, at: Date.now(), view: view === "start" ? "settings" : view, qi })); } catch { } };
   const Q = () => quiz.questions;
+  // drawing rounds and "Who said it?" asks are steps, not numbered questions
+  const isReal = q => q.type !== "draw" && q.type !== "ask";
 
   // ---------- checks ----------
   function problems(q) {
@@ -63,7 +65,7 @@
   }
   function globalProblems() {
     const p = [];
-    if (!Q().filter(q => q.type !== "draw").length) p.push("Add at least one question");
+    if (!Q().filter(isReal).length) p.push("Add at least one question");
     const draws = Q().filter(q => q.type === "draw").length;
     if (draws && quiz.drawPrompts.filter(s => s.trim()).length < 1) p.push("The drawing rounds need some prompts");
     return p;
@@ -88,11 +90,12 @@
         o.options = opts; o.answer = q.answer != null && map[q.answer] != null ? map[q.answer] : null;
       }
       if (q.type === "number") { o.answer = q.answer; if (q.unit && q.unit.trim()) o.unit = q.unit.trim(); }
+      if (q.type === "ask" && q.picks) o.picks = q.picks;
       if (q.duration) o.duration = q.duration;
-      if (q.double && q.type !== "draw") o.double = true;
-      if (q.funFact && q.funFact.trim() && q.type !== "draw") o.funFact = q.funFact.trim();
+      if (q.double && isReal(q)) o.double = true;
+      if (q.funFact && q.funFact.trim() && isReal(q)) o.funFact = q.funFact.trim();
       if (q.quip && q.quip.trim()) o.quip = q.quip.trim();
-      if (q.image && q.image.trim() && q.type !== "draw") o.image = q.image.trim();
+      if (q.image && q.image.trim() && isReal(q)) o.image = q.image.trim();
       if (q.todo) o.todo = true;
       return o;
     });
@@ -122,7 +125,7 @@
   const pinBox = (id = "pin") => `<div class="row pinrow"><input id="${id}" class="big-input" type="password" inputmode="numeric" placeholder="Host PIN" autocomplete="off">
     <button class="btn primary" data-act="login" data-pin="${id}">Log in</button></div>`;
   function startView() {
-    const draftInfo = saved ? `${saved.quiz.questions.filter(q => q.type !== "draw").length} questions, saved ${new Date(saved.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "";
+    const draftInfo = saved ? `${saved.quiz.questions.filter(isReal).length} questions, saved ${new Date(saved.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "";
     return `<section class="bstart">
       <h1 class="logo sm">QUESTION<br>BUILDER</h1>
       <p class="sub">LMK 26</p>
@@ -130,7 +133,7 @@
         ${loggedIn ? `<p class="okline">✓ Logged in as host</p>` : `<p><b>Log in with your host PIN</b> to edit the questions that are in the quiz now, and to upload when you're done.</p>${pinBox()}`}
         <p class="note">${esc(note)}</p>
         <div class="choices">
-          ${live ? `<button class="btn primary big" data-act="start" data-src="live">Edit the quiz's questions<small>${live.questions.filter(q => q.type !== "draw").length} questions in the quiz now</small></button>` : ""}
+          ${live ? `<button class="btn primary big" data-act="start" data-src="live">Edit the quiz's questions<small>${live.questions.filter(isReal).length} questions in the quiz now</small></button>` : ""}
           ${saved ? `<button class="btn big" data-act="start" data-src="draft">Carry on with my draft<small>${esc(draftInfo)}</small></button>` : ""}
           <label class="btn big">Open a quiz file<small>e.g. lmk26-questions.js</small><input type="file" id="openfile" accept=".js,.json" hidden></label>
           <button class="btn big ghost" data-act="start" data-src="new">Start from scratch<small>prizes, prompts and one blank question</small></button>
@@ -139,7 +142,7 @@
   }
 
   function nav() {
-    const chips = Q().map((q, i) => `<button class="chipq ${status(q)} ${view === "q" && qi === i ? "on" : ""}" data-go="q" data-i="${i}" title="${esc(q.text || "")}">${q.type === "draw" ? "✏️" : qnum(i)}</button>`).join("");
+    const chips = Q().map((q, i) => `<button class="chipq ${status(q)} ${view === "q" && qi === i ? "on" : ""}" data-go="q" data-i="${i}" title="${esc(q.text || "")}">${q.type === "draw" ? "✏️" : q.type === "ask" ? "💬" : qnum(i)}</button>`).join("");
     return `<nav class="bnav">
       <button class="step ${view === "settings" ? "on" : ""}" data-go="settings">Prizes & setup</button>
       <div class="chipsq">${chips}<button class="chipq add" data-act="addq" title="Add a question">+</button></div>
@@ -147,7 +150,7 @@
       <button class="step finish ${view === "finish" ? "on" : ""}" data-go="finish">Finish ✓</button>
     </nav>`;
   }
-  const qnum = i => Q().slice(0, i + 1).filter(q => q.type !== "draw").length;
+  const qnum = i => Q().slice(0, i + 1).filter(isReal).length;
 
   function settingsView() {
     const a = quiz.awards;
@@ -202,6 +205,11 @@
         <label>Right answer (a number)<input class="inp" data-f="q.answer" data-t="num" inputmode="decimal" value="${q.answer != null ? esc(q.answer) : ""}" placeholder="e.g. 18450"></label>
         <label>Unit (optional)<input class="inp" data-f="q.unit" value="${esc(q.unit || "")}" placeholder="e.g. orders, £, miles"></label></div>
         <p class="hint">Closest guess wins. Within 2% counts as spot on.</p>`;
+    } else if (q.type === "ask") {
+      body = `<div class="drawinfo">💬 <b>Everyone types an answer on their phone.</b> Then ${q.picks || 5} of the answers, picked at random, come back later in the quiz as "Who said this?" with 4 names to choose from. The person whose answer it is gets points for everyone they fool. Every answer goes up at the end of the night.</div>
+        <div class="grid2">
+          <label>Seconds to answer<input class="inp" data-f="q.duration" data-t="int" inputmode="numeric" value="${q.duration || 45}"></label>
+          <label>How many answers become questions<input class="inp" data-f="q.picks" data-t="int" inputmode="numeric" value="${q.picks || 5}"></label></div>`;
     } else {
       body = `<div class="drawinfo">✏️ <b>A drawing round happens here.</b> ${quiz.drawing.pick !== "everyone"
         ? `Everyone votes for who should draw. The top ${quiz.drawing.drawers || 3} each get a secret prompt, and straight after, everyone else guesses "What is it?" for each drawing.`
@@ -213,20 +221,20 @@
     const probs = problems(q);
     return `<div class="bsplit">
       <section class="bcard card">
-        <div class="bhead"><h2 class="title sm">${q.type === "draw" ? `DRAWING ROUND${Q().filter(x => x.type === "draw").length > 1 ? " " + (Q().slice(0, qi + 1).filter(x => x.type === "draw").length) : ""}` : `QUESTION ${qnum(qi)}`} <small>${qi + 1} of ${n}</small></h2>
+        <div class="bhead"><h2 class="title sm">${q.type === "ask" ? "WHO SAID IT?" : q.type === "draw" ? `DRAWING ROUND${Q().filter(x => x.type === "draw").length > 1 ? " " + (Q().slice(0, qi + 1).filter(x => x.type === "draw").length) : ""}` : `QUESTION ${qnum(qi)}`} <small>${qi + 1} of ${n}</small></h2>
           <div class="tools">
             <button class="btn sm" data-act="up" ${qi === 0 ? "disabled" : ""} title="Move earlier">↑</button>
             <button class="btn sm" data-act="down" ${qi === n - 1 ? "disabled" : ""} title="Move later">↓</button>
             <button class="btn sm" data-act="dup">Duplicate</button>
             <button class="btn sm danger" data-act="del">Delete</button>
           </div></div>
-        <div class="segs">${typeBtn("choice", "Multiple choice")}${typeBtn("number", "Closest number")}${typeBtn("draw", "Drawing round")}</div>
+        <div class="segs">${typeBtn("choice", "Multiple choice")}${typeBtn("number", "Closest number")}${typeBtn("ask", "Who said it?")}${typeBtn("draw", "Drawing round")}</div>
         ${q.type !== "draw" ? `<label>Round name (optional)<input class="inp" data-f="q.round" value="${esc(q.round || "")}" list="rounds" placeholder="e.g. Round 1 · The Numbers"></label>
         <datalist id="rounds">${rounds.map(r => `<option value="${esc(r)}">`).join("")}</datalist>
-        <label>Question<textarea class="inp" data-f="q.text" rows="2" placeholder="e.g. Which was our busiest month?">${esc(q.text || "")}</textarea></label>
+        <label>Question<textarea class="inp" data-f="q.text" rows="2" placeholder="${q.type === "ask" ? "e.g. You can't live in Britain any more. Where are you moving to?" : "e.g. Which was our busiest month?"}">${esc(q.text || "")}</textarea></label>
         <label>Funny line under the question <span class="hint">optional</span><input class="inp" data-f="q.quip" value="${esc(q.quip || "")}" placeholder="e.g. According to the specification, rather than the person who had to lift it."></label>` : ""}
         ${body}
-        ${q.type !== "draw" ? `<label>The real story <span class="hint">shown after the reveal — the funny bit</span><textarea class="inp" data-f="q.funFact" rows="2" placeholder="e.g. November: 4,312 orders. Thanks, Black Friday.">${esc(q.funFact || "")}</textarea></label>
+        ${isReal(q) ? `<label>The real story <span class="hint">shown after the reveal — the funny bit</span><textarea class="inp" data-f="q.funFact" rows="2" placeholder="e.g. November: 4,312 orders. Thanks, Black Friday.">${esc(q.funFact || "")}</textarea></label>
         <div class="grid3">
           <label>Seconds<input class="inp" data-f="q.duration" data-t="int" inputmode="numeric" value="${q.duration || ""}" placeholder="${quiz.defaultDuration || 30}"></label>
           <label class="tick"><input type="checkbox" data-f="q.double" data-t="bool" ${q.double ? "checked" : ""}> Double points</label>
@@ -248,6 +256,7 @@
   }
   const probsHtml = p => p.length ? `<div class="probs">⚠ ${p.map(esc).join(" · ")}</div>` : `<div class="probs ok">✓ Ready</div>`;
   function previewHtml(q) {
+    if (q.type === "ask") return `<div class="pv-top"><span class="pill hot">WHO SAID IT?</span></div><div class="pv-q">${esc(q.text || "Your question…")}</div>${q.quip ? `<div class="pv-quip">${esc(q.quip)}</div>` : ""}<div class="pv-num"><i>type your answer</i></div>`;
     if (q.type === "draw") return `<div class="pv-draw">✏️<b>DRAWING ROUND</b><span>${quiz.drawing.pick !== "everyone" ? `Vote for who draws: the top ${quiz.drawing.drawers || 3} get a secret prompt` : "Everyone gets a secret prompt"}</span></div>`;
     const head = `<div class="pv-top"><span class="pill">Q${qnum(qi)}</span>${q.double ? `<span class="pill hot">DOUBLE</span>` : ""}</div>
       <div class="pv-q">${esc(q.text || "Your question…")}</div>${q.quip ? `<div class="pv-quip">${esc(q.quip)}</div>` : ""}`;
@@ -299,13 +308,13 @@
   }
 
   function finishView() {
-    const real = Q().filter(q => q.type !== "draw"), todo = real.filter(q => q.todo).length;
+    const real = Q().filter(isReal), todo = real.filter(q => q.todo).length;
     const bad = Q().map((q, i) => ({ i, p: problems(q) })).filter(x => x.p.length), g = globalProblems();
     const prizes = quiz.prizes.filter(p => p.name.trim()).length;
     return `<section class="bcard card">
       <h2 class="title sm">FINISH</h2>
       <ul class="summary">
-        <li><b>${real.length}</b> questions${(() => { const n = Q().filter(q => q.type === "draw").length; return n ? ` + ${n === 1 ? "a drawing round" : n + " drawing rounds"}` : ""; })()}</li>
+        <li><b>${real.length}</b> questions${(() => { const n = Q().filter(q => q.type === "draw").length; return n ? ` + ${n === 1 ? "a drawing round" : n + " drawing rounds"}` : ""; })()}${(() => { const n = Q().filter(q => q.type === "ask").length; return n ? ` + ${n} "Who said it?"` : ""; })()}</li>
         <li><b>${prizes}</b> of 3 prizes filled in</li>
         <li><b>${quiz.drawPrompts.filter(s => s.trim()).length}</b> drawing prompts</li>
         ${todo ? `<li class="warn-t">⚠ ${todo} still marked as placeholders</li>` : ""}
@@ -416,7 +425,8 @@
       if (t === "choice") { q.options = q.options && q.options.length >= 2 ? q.options : ["", "", "", ""]; q.answer = null; }
       if (t === "number") { delete q.options; q.answer = typeof q.answer === "number" && q.type === "number" ? q.answer : null; }
       if (t === "draw") { delete q.options; delete q.answer; q.duration = q.duration || 90; q.round = q.round || "Drawing round"; }
-      if (q.type === "draw" && t !== "draw") delete q.duration;
+      if (t === "ask") { delete q.options; delete q.answer; q.duration = q.duration || 45; }
+      if ((q.type === "draw" || q.type === "ask") && t !== q.type) delete q.duration;
       q.type = t; save(); render(); return;
     }
     if (act === "addopt") { q.options.push(""); save(); render(); app.querySelector(`[data-f="q.options.${q.options.length - 1}"]`)?.focus(); return; }

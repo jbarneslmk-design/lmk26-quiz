@@ -80,13 +80,34 @@
       if (q.type === "draw") { flush(); out.push(q); r = k++; marker = q; } else seg.push(q);
     }
     flush();
+    return spreadAsks(out);
+  }
+  // "Who said it?": an ask question (everyone types an answer) is a marker, like a drawing round.
+  // Once it closes, a few answers become "Who said this?" questions, spread through the rest of
+  // the quiz: each goes just before an ordinary question after it (never straight after the ask,
+  // never after the last question). Placing them by the ordinary questions only keeps every index
+  // up to the current question the same when later rounds add their own questions.
+  const isMarker = q => !!q && (q.type === "draw" || q.type === "ask");
+  const askMarkers = () => baseQs().filter(q => q.type === "ask");
+  function spreadAsks(list) {
+    let out = list;
+    askMarkers().forEach((m, k) => {
+      const wq = WQ && WQ[k], at = out.indexOf(m);
+      if (!wq || !wq.length || at < 0) return;
+      const head = out.slice(0, at + 1), tail = out.slice(at + 1);
+      const slots = tail.map((q, j) => (!isMarker(q) && !q.drawingOf && !q.whoSaid ? j : -1)).filter(j => j >= 0).slice(1);
+      if (!slots.length) { out = [...head, ...wq, ...tail]; return; }
+      const ins = {}, n = wq.length, L = slots.length; let used = 0;
+      for (let j = 0; j < L; j++) { const upto = Math.round(((j + 1) * n) / L); if (upto > used) { ins[slots[j]] = wq.slice(used, upto); used = upto; } }
+      out = [...head, ...tail.flatMap((q, j) => [...(ins[j] || []), q])];
+    });
     return out;
   }
-  const realQs = () => Q().filter(q => q.type !== "draw");
-  const qnum = i => Q().slice(0, i + 1).filter(q => q.type !== "draw").length;
+  const realQs = () => Q().filter(q => !isMarker(q));
+  const qnum = i => Q().slice(0, i + 1).filter(q => !isMarker(q)).length;
 
   // ---------- live data ----------
-  let REV = null, menuOpen = false, D = {}, DQ = {}, ASG = {}, VOTE = {}, S = { phase: "lobby" }, P = {}, A = {}, R = {}, SC = {}, F = null, connected = true, answersUnsub = null, answersQ = null;
+  let REV = null, menuOpen = false, D = {}, DQ = {}, ASG = {}, VOTE = {}, WQ = {}, S = { phase: "lobby" }, P = {}, A = {}, R = {}, SC = {}, F = null, connected = true, answersUnsub = null, answersQ = null;
 
   function watchAnswers() {
     if (S.q === answersQ) return;
@@ -111,11 +132,13 @@
   async function goQuestion(i) {
     const q = Q()[i];
     if (q.type === "draw") return voteRound(q) ? startVote(i) : startDraw(i);
+    if (q.type === "ask") return startAsk(i);
     const dur = q.duration || QUIZ.defaultDuration || 30;
     await B.set("current", {
       index: i, num: qnum(i), total: realQs().length, type: q.type, text: q.text,
       quip: q.quip || null,
       drawingOf: q.drawingOf || null, drawRound: q.drawRound ?? null, artist: q.artist || null, drawMode: q.drawMode || null,
+      whoSaid: !!q.whoSaid, quote: q.quote || null, asked: q.asked || null,
       options: q.type === "choice" ? q.options : null,
       unit: q.unit || null, image: q.image || null, round: q.round || null, double: !!q.double
     });
@@ -125,6 +148,44 @@
   // closing early (everyone's in, or Stop pressed) gets a chime; running out of time is
   // played by each phone itself at the deadline
   const closeQ = () => { if (S.endsAt && B.now() < S.endsAt - 400) cue("allin"); return B.update("state", { phase: "closed", closedAt: B.now() }); };
+
+  // ---------- "Who said it?" ----------
+  // The ask is an ordinary open question whose answers are short texts (the database's
+  // answer-once rule and size limit cover it), at the ask marker's own index.
+  async function startAsk(i) {
+    const q = Q()[i], dur = q.duration || 45;
+    await B.remove("answers/" + i);
+    await B.set("current", { index: i, type: "ask", text: q.text, quip: q.quip || null, round: q.round || null, total: realQs().length });
+    await B.set("state", { phase: "question", q: i, ask: true, endsAt: B.now() + dur * 1000, duration: dur });
+    cue("start");
+  }
+  // a few answers, picked at random, each become "Who said this?" with the person and 3 others;
+  // the person can't answer their own and gets points for everyone they fool
+  async function buildAskQs() {
+    const i = S.q, m = Q()[i], k = askMarkers().indexOf(m);
+    const ans = (await B.get("answers/" + i)) || {};
+    const said = Object.entries(ans).map(([pid, a]) => [pid, String((a && a.v) || "").trim()]).filter(([pid, v]) => v && P[pid]);
+    const list = players().length < 2 ? [] : shuffle(said).slice(0, m.picks || 5).map(([pid, v]) => {
+      const name = nameOf(pid), options = shuffle([name, ...shuffle(players().filter(p => p.id !== pid)).slice(0, 3).map(p => p.name)]);
+      return { type: "choice", whoSaid: true, drawMode: "who", artist: pid, quote: v, asked: m.text, round: m.round || null,
+        text: pick(["Who said this?", "Whose answer is this?", "Who wrote this?"]), options, answer: options.indexOf(name), duration: m.guessDuration || 20 };
+    });
+    WQ = Object.assign({}, WQ, { [k]: list });
+    await B.set("wq/" + k, list);
+    await B.update("state", { phase: "asked", count: said.length });
+    cue("reveal");
+  }
+  // every answer to every ask, for the end of the night
+  async function allSaid() {
+    const out = [];
+    for (const m of askMarkers()) {
+      const i = Q().indexOf(m); if (i < 0) continue;
+      const ans = (await B.get("answers/" + i)) || {};
+      const rows = Object.entries(ans).map(([pid, a]) => ({ pid, name: nameOf(pid), v: String((a && a.v) || "").trim() })).filter(r => r.v);
+      if (rows.length) out.push({ text: m.text, rows });
+    }
+    return out;
+  }
 
   // ---------- drawing rounds (each has its own prompts, drawings and questions) ----------
   const DCFG = () => QUIZ.drawing || {};
@@ -364,7 +425,7 @@
     const sum = summarise(q, res);
     await B.set("results/" + i, res);
     await B.set("scores", totals(all));
-    await B.set("reveal", { index: i, type: q.type, answer: q.answer, answerText: q.type === "choice" ? q.options[q.answer] : null, artist: q.artist || null, drawMode: q.drawMode || null, unit: q.unit || null, funFact: q.funFact || null, sum });
+    await B.set("reveal", { index: i, type: q.type, answer: q.answer, answerText: q.type === "choice" ? q.options[q.answer] : null, artist: q.artist || null, drawMode: q.drawMode || null, whoSaid: !!q.whoSaid, unit: q.unit || null, funFact: q.funFact || null, sum });
     await B.update("state", { phase: "reveal" });
     cue("reveal");
     backup();
@@ -398,7 +459,7 @@
       const [pid, s] = ranked.at(-1);
       awards.push({ title: "Christmas Pudding Award", pid, name: s.name, detail: "Last place, first in our hearts", prize: aw.puddingPrize || null });
     }
-    await B.set("final", { stage: 0, podium, awards });
+    await B.set("final", { stage: 0, podium, awards, said: await allSaid() });
     await B.update("state", { phase: "final" });
     cue("final");
     backup();
@@ -420,8 +481,9 @@
       return S.q + 1 < Q().length ? goQuestion(S.q + 1) : startFinal();
     }
     if (ph === "question") return closeQ();
-    if (ph === "closed") return S.vote ? tallyVote() : reveal();
+    if (ph === "closed") return S.vote ? tallyVote() : S.ask ? buildAskQs() : reveal();
     if (ph === "voted") return startDraw(S.q);
+    if (ph === "asked") return S.q + 1 < Q().length ? goQuestion(S.q + 1) : startFinal();
     if (ph === "reveal") { await B.update("state", { phase: "board" }); return cue("board"); }
     if (ph === "board") return S.q + 1 < Q().length ? goQuestion(S.q + 1) : startFinal();
     if (ph === "final" && F && F.stage < finalMax()) {
@@ -434,7 +496,8 @@
     }
   }
 
-  const finalMax = () => (allDrawings().length ? 5 : 4);
+  // the last stage shows the gallery and every "Who said it?" answer, when there are any
+  const finalMax = () => (allDrawings().length || (F && F.said && F.said.length) ? 5 : 4);
   async function backup() {
     try { localStorage.setItem("nn_backup_" + C.gameId, JSON.stringify(await B.get(""))); } catch { }
   }
@@ -475,9 +538,9 @@
     const ph = S.phase || "lobby", last = S.q + 1 >= Q().length;
     const label = {
       lobby: "Start the quiz ▶", draw: "Pencils down ■", drawdone: "Start guessing ▶", question: S.vote ? "Close the vote ■" : "Stop answers ■",
-      closed: S.vote ? "Count the votes ▶" : "Reveal answer ▶", voted: "Start drawing ▶", reveal: "Leaderboard ▶",
-      board: last ? "Final results ▶" : "Next question ▶",
-      final: !F ? "…" : F.stage >= finalMax() ? "That's a wrap" : ["Reveal 3rd place ▶", "Reveal 2nd place ▶", "Reveal the winner ▶", "Special awards ▶", "The gallery ▶"][F.stage]
+      closed: S.vote ? "Count the votes ▶" : S.ask ? "Lock in the answers ▶" : "Reveal answer ▶", voted: "Start drawing ▶", reveal: "Leaderboard ▶",
+      board: last ? "Final results ▶" : "Next question ▶", asked: last ? "Final results ▶" : "Next question ▶",
+      final: !F ? "…" : F.stage >= finalMax() ? "That's a wrap" : ["Reveal 3rd place ▶", "Reveal 2nd place ▶", "Reveal the winner ▶", "Special awards ▶", allDrawings().length ? "The gallery ▶" : "Who said what ▶"][F.stage]
     }[ph];
     const done = ph === "final" && F && F.stage >= finalMax();
     let live = "";
@@ -522,10 +585,30 @@
         <div class="joinbox card">
           <div class="qr">${qr(joinUrl())}</div>
           <div><p class="muted">Grab your phone and go to</p><p class="url">${esc(joinUrl().replace(/^https?:\/\//, ""))}</p>
-          <p class="muted small">${realQs().length} questions${Q().some(q => q.type === "draw") ? " + drawing round" : ""} loaded${todo ? ` · <span class="warn-t">⚠ ${todo} still placeholders</span>` : ""}</p></div>
+          <p class="muted small">${realQs().length} questions${Q().some(q => q.type === "draw") ? " + drawing round" : ""}${Q().some(q => q.type === "ask") ? " + Who said it?" : ""} loaded${todo ? ` · <span class="warn-t">⚠ ${todo} still placeholders</span>` : ""}</p></div>
         </div>
         <div class="chips">${ps.map(p => `<button class="chip" data-kick="${p.id}" title="Tap to remove">${esc(p.name)}</button>`).join("") || `<p class="muted">Waiting for players…</p>`}</div>
       </section>`;
+    }
+    if ((ph === "question" || ph === "closed") && S.ask) {
+      const q = Q()[S.q], answered = ps.filter(p => A[p.id]);
+      return `<section class="qscreen askscreen">
+        <div class="qhead"><span class="pill hot">WHO SAID IT?</span>${q.round ? `<span class="pill">${esc(q.round)}</span>` : ""}</div>
+        <h2 class="qtext">${esc(q.text)}</h2>${q.quip ? `<p class="quip">${esc(q.quip)}</p>` : ""}
+        <p class="sub">Type your answer on your phone. Some of them will come back later, and you'll have to guess who said what.</p>
+        <div class="qfoot">
+          <div class="timer ${ph === "closed" ? "done" : ""}"><span id="tleft">${ph === "closed" ? "TIME" : ""}</span></div>
+          <div class="answered"><strong>${answered.length}/${ps.length}</strong> answered
+            <div class="mini">${answered.map(p => `<span>${esc(p.name)}</span>`).join("")}</div></div>
+        </div></section>`;
+    }
+    if (ph === "asked") {
+      const q = Q()[S.q];
+      return `<section class="qscreen askscreen">
+        <div class="qhead"><span class="pill hot">WHO SAID IT?</span></div>
+        <h2 class="title">${fmt(S.count || 0)} ANSWER${S.count === 1 ? "" : "S"} IN</h2>
+        <p class="sub">“${esc(q.text)}”</p>
+        <p class="zinger">Watch out: some of these will come back to haunt you. Act natural.</p></section>`;
     }
     if ((ph === "question" || ph === "closed") && S.vote) {
       const pq = Q()[S.q], voters = ps.filter(p => A[p.id]), n = Math.min(nDrawers(), ps.length);
@@ -587,17 +670,24 @@
   }
 
   const artImg = q => ((D[q.drawRound] || {})[q.drawingOf] || {}).img;
-  const art = (q, small) => q.drawingOf ? (artImg(q) ? `<img class="drawing ${small ? "sm" : ""}" src="${artImg(q)}" alt="drawing">` : `<p class="muted">Loading drawing…</p>`)
+  const quoteHtml = q => `<blockquote class="quote">“${esc(q.quote)}”</blockquote>${q.asked ? `<p class="asked">Asked: ${esc(q.asked)}</p>` : ""}`;
+  const art = (q, small) => q.whoSaid ? quoteHtml(q) : q.drawingOf ? (artImg(q) ? `<img class="drawing ${small ? "sm" : ""}" src="${artImg(q)}" alt="drawing">` : `<p class="muted">Loading drawing…</p>`)
     : q.image ? `<img class="qimg" src="${esc(q.image)}" alt="">` : "";
   function artistLine(q) {
     const r = (R[S.q] || {})[q.artist];
-    return r ? `<p class="small center">🎨 <b>${esc(nameOf(q.artist))}</b> banks <b>+${fmt(r.pts)}</b> ${q.drawMode === "what" ? `for ${r.right} correct guess${r.right === 1 ? "" : "es"}` : "for everyone they fooled"}</p>` : "";
+    return r ? `<p class="small center">${q.whoSaid ? "🤫" : "🎨"} <b>${esc(nameOf(q.artist))}</b> banks <b>+${fmt(r.pts)}</b> ${q.drawMode === "what" ? `for ${r.right} correct guess${r.right === 1 ? "" : "es"}` : "for everyone they fooled"}</p>` : "";
   }
   // the quiz's own words: rules in the lobby, closing lines at the end
   const rulesHtml = rules => { const lines = String(rules || "").split("\n").map(s => s.trim()).filter(Boolean);
     return lines.length ? `<div class="card rules">${lines.map(l => `<p>${esc(l)}</p>`).join("")}</div>` : ""; };
   const finaleHtml = () => { const lines = (QUIZ.finale || []).map(s => String(s).trim()).filter(Boolean);
     return lines.length ? `<div class="card finale">${lines.map(l => `<p>${esc(l)}</p>`).join("")}<p class="xmas">Merry Christmas, you lot. 🎄</p></div>` : `<p class="zinger">Merry Christmas, you lot. 🎄</p>`; };
+  // every answer to every "Who said it?", for the end of the night
+  function saidHtml() {
+    const said = (F && F.said) || [];
+    return said.length ? `<h2 class="title sm">WHO SAID WHAT</h2><div class="said">${said.map(s => `<div class="card saidq"><h3>${esc(s.text)}</h3>
+      <ul>${s.rows.map(r => `<li><b>${esc(r.name)}</b> ${esc(r.v)}</li>`).join("")}</ul></div>`).join("")}</div>` : "";
+  }
   function galleryHtml() {
     return `<div class="gallery">${allDrawings().map(d => `<figure><img src="${d.img}" alt=""><figcaption><b>${esc(nameOf(d.pid))}</b>${esc(d.prompt)}</figcaption></figure>`).join("")}</div>`;
   }
@@ -625,7 +715,7 @@
         </div>`;
     }
     return `<section class="qscreen reveal">
-      ${qHead(q, S.q)}<h2 class="qtext sm">${esc(q.text)}</h2>
+      ${qHead(q, S.q)}<h2 class="qtext sm">${esc(q.text)}</h2>${q.whoSaid ? art(q) : ""}
       ${q.drawingOf ? `<div class="revwrap">${art(q, true)}<div>${body}</div></div>` : body}
       ${q.artist && REV && REV.index === S.q ? artistLine(q) : ""}
       ${sum.line ? `<p class="zinger">${esc(sum.line)}</p>` : ""}
@@ -661,7 +751,8 @@
       <div class="podium">${slot(1, "p2")}${slot(0, "p1")}${slot(2, "p3")}</div>` : ""}
       ${st === 4 ? `<div class="awards">${(F.awards || []).map(a => `<div class="card award"><h3>${esc(a.title)}</h3>${av(a.pid, "md")}<p class="pname">${esc(a.name)}</p><p class="small">${esc(a.detail)}</p>${a.prize ? `<p class="prize">🎁 ${esc(a.prize)}</p>` : ""}</div>`).join("")}</div>
         ${st < 5 ? finaleHtml() : ""}` : ""}
-      ${st >= 5 ? `<h2 class="title sm">THE GALLERY</h2>${galleryHtml()}` : ""}
+      ${st >= 5 && allDrawings().length ? `<h2 class="title sm">THE GALLERY</h2>${galleryHtml()}` : ""}
+      ${st >= 5 ? saidHtml() : ""}
     </section>`;
   }
 
@@ -727,7 +818,7 @@
     if (act === "menu") { menuOpen = !menuOpen; render(); }
     if (act === "qr") { qrOpen = true; render(); }
     if (act === "reloadq") {
-      try { const fresh = await B.hostGetQuiz(); if (fresh) { QUIZ = fresh; QSRC = "db"; menuOpen = false; render(); publishMeta(); alert(`Loaded ${fresh.questions.filter(q => q.type !== "draw").length} questions from the quiz database.`); } else alert("No questions saved yet."); }
+      try { const fresh = await B.hostGetQuiz(); if (fresh) { QUIZ = fresh; QSRC = "db"; menuOpen = false; render(); publishMeta(); alert(`Loaded ${fresh.questions.filter(q => !isMarker(q)).length} questions from the quiz database.`); } else alert("No questions saved yet."); }
       catch (e) { alert("Couldn't reload: " + e.message); }
     }
     if (act === "qrclose") { qrOpen = false; render(); }
@@ -756,6 +847,7 @@
   B.on("drawings", v => { D = v || {}; render(); maybeAutoPencils(); });
   B.on("drawAssign", v => { ASG = v || {}; render(); });
   B.on("vote", v => { VOTE = v || {}; render(); });
+  B.on("wq", v => { WQ = v || {}; render(); });
   B.on("dq", v => { DQ = v || {}; render(); });
   B.on("results", v => { R = v || {}; });
   B.on("scores", v => { SC = v || {}; render(); });
