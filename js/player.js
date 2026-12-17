@@ -293,12 +293,14 @@
         ${finaleCard()}</section>`;
       const all = B.peek("drawings") || {}, pr = portraitRound(), asg = B.peek("drawAssign") || {};
       const items = Object.entries(all).flatMap(([r, by]) => Object.entries(by || {}).filter(([, d]) => d && d.img).map(([id, d]) => ({ id, img: d.img, prompt: String(r) === String(pr) ? "Self-portrait" : d.prompt || ((asg[r] || {})[id]) || "" })));
-      // the gallery, then every "Who said it?" answer (both are allowed to scroll)
+      // the gallery, then every "Who said it?" answer, then everyone's final score (all allowed to scroll)
       const said = F.said || [];
+      const ranked = Object.entries(SCALL).map(([id, x]) => ({ id, ...x })).sort((a, b) => a.rank - b.rank || b.total - a.total || String(a.name).localeCompare(b.name));
       return `<section class="pfinal">${items.length ? `<h2 class="title sm">THE GALLERY</h2>` : ""}${myLine}
         ${items.length ? `<div class="gallery pgallery">${items.map(d => `<figure><img src="${d.img}" alt="" loading="lazy"><figcaption><b>${esc(nameOf(d.id))}</b>${esc(d.prompt)}</figcaption></figure>`).join("")}</div>` : ""}
         ${said.length ? `<h2 class="title sm">WHO SAID WHAT</h2><div class="said psaid">${said.map(s => `<div class="card saidq"><h3>${esc(s.text)}</h3>
           <ul>${s.rows.map(r => `<li class="${r.pid === pid ? "me" : ""}"><b>${esc(r.name)}</b> ${esc(r.v)}</li>`).join("")}</ul></div>`).join("")}</div>` : ""}
+        ${ranked.length ? `<h2 class="title sm">FINAL STANDINGS</h2><ol class="lb plb pstand">${ranked.map(x => `<li class="${x.id === pid ? "me" : ""}"><span class="rk">${x.rank}</span>${av(x.id, "sm")}<span class="nm">${esc(x.name)}</span><span class="pts">${fmt(x.total)}</span></li>`).join("")}</ol>` : ""}
         ${finaleCard()}</section>`;
     }
     return `<section class="wait center"><p class="muted">Hold tight…</p></section>`;
@@ -425,7 +427,7 @@
       cv.style.width = Math.max(180, Math.min(st.clientWidth, avail * CW / CH)) + "px";
       return;
     }
-    if (st.querySelector(".join, .pgallery, .psaid")) return;
+    if (st.querySelector(".join, .pgallery, .psaid, .pstand")) return;
     const avail = window.innerHeight - st.getBoundingClientRect().top - 6, h = st.scrollHeight;
     if (h > avail + 2) st.style.zoom = Math.max(0.66, avail / h).toFixed(3);
   }
