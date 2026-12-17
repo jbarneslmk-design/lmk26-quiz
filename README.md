@@ -36,7 +36,8 @@ The site is the files in this repository: no build step and no server. Pages is 
 1. Laptop on the TV, `host.html` open, then enter the PIN. A QR code and the web address appear on screen.
 2. Everyone scans the QR code and types their name. Their names pop up on screen. Tap a name to remove it if someone's being cheeky.
 3. Press **Start** (or the **space bar**). From then on you only ever press one button, and it always says what happens next:
-   *question → stop answers → reveal → leaderboard → next question…*
+   *question → stop answers → reveal → next question…*
+   The standings only come up where you've put a **Leaderboard** step in the builder (🏆, **+ Add leaderboard**), never after every question. Its arrows show who has moved up or down since the last leaderboard.
 4. Each question closes automatically when the timer runs out or when everyone has answered. Use **+10s** if you're still reading it out.
 5. **The drawing round:** first everyone votes on their phone for who should draw (20 seconds; you can't vote for yourself). The top 3 each get a secret, funny work-situation prompt and draw it on their phone (90 seconds by default), while everyone else's phone shows who's drawing. Drawings save as they go, so a phone that refreshes keeps the picture. Straight after, everyone else guesses *"What on earth is this?"* for each of the 3 drawings, and the artist earns points for every correct guess. Ties in the vote are settled at random, and the same person can be picked again in a later round.
    In the builder (Drawing prompts → Who draws) you can switch back to **Everyone draws**: then the drawings come back spread through the quiz as *"What on earth is this?"* and *"Who drew this?"*, and with 15–20 people only 10 become questions (`maxQuestions`). **Every** drawing appears in the gallery at the end.
@@ -80,6 +81,7 @@ Write the quiz in `js/questions.js` **on your laptop**. It's deliberately not in
 - `funFact` is the story you tell after the reveal. This is where the funny real-company stuff goes.
 - `todo: true` marks a placeholder. The host screen shows how many are left.
 - `drawPrompts` holds the secret drawing prompts. Have at least one per person. Write them as `"Prompt | look-alike | look-alike | look-alike"`: the look-alikes are near-misses that become the wrong answers, so the real one does not stand out. In the builder, **Drawing prompts → Use the LMK prompt pack** gives you 65 ready-made ones.
+- `{ type: "board" }` is a Leaderboard step: the standings so far, shown only there.
 - `prizes` lists the podium prizes in order 1st, 2nd, 3rd.
 
 Players only ever receive each question as you show it, and the answer only when you reveal it.

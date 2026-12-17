@@ -87,7 +87,8 @@
   // the quiz: each goes just before an ordinary question after it (never straight after the ask,
   // never after the last question). Placing them by the ordinary questions only keeps every index
   // up to the current question the same when later rounds add their own questions.
-  const isMarker = q => !!q && (q.type === "draw" || q.type === "ask");
+  // a "board" item (Leaderboard) is a step too: it shows the standings at that point in the quiz
+  const isMarker = q => !!q && (q.type === "draw" || q.type === "ask" || q.type === "board");
   const askMarkers = () => baseQs().filter(q => q.type === "ask");
   function spreadAsks(list) {
     let out = list;
@@ -107,7 +108,7 @@
   const qnum = i => Q().slice(0, i + 1).filter(q => !isMarker(q)).length;
 
   // ---------- live data ----------
-  let REV = null, menuOpen = false, D = {}, DQ = {}, ASG = {}, VOTE = {}, WQ = {}, S = { phase: "lobby" }, P = {}, A = {}, R = {}, SC = {}, F = null, connected = true, answersUnsub = null, answersQ = null;
+  let REV = null, BOARD = null, menuOpen = false, D = {}, DQ = {}, ASG = {}, VOTE = {}, WQ = {}, S = { phase: "lobby" }, P = {}, A = {}, R = {}, SC = {}, F = null, connected = true, answersUnsub = null, answersQ = null;
 
   function watchAnswers() {
     if (S.q === answersQ) return;
@@ -133,6 +134,7 @@
     const q = Q()[i];
     if (q.type === "draw") return voteRound(q) ? startVote(i) : startDraw(i);
     if (q.type === "ask") return startAsk(i);
+    if (q.type === "board") return startBoard(i);
     const dur = q.duration || QUIZ.defaultDuration || 30;
     await B.set("current", {
       index: i, num: qnum(i), total: realQs().length, type: q.type, text: q.text,
@@ -148,6 +150,21 @@
   // closing early (everyone's in, or Stop pressed) gets a chime; running out of time is
   // played by each phone itself at the deadline
   const closeQ = () => { if (S.endsAt && B.now() < S.endsAt - 400) cue("allin"); return B.update("state", { phase: "closed", closedAt: B.now() }); };
+
+  // ---------- Leaderboard: only where the quiz has a Leaderboard step ----------
+  // The arrows show how far each person has moved since the last leaderboard (or since the start).
+  async function startBoard(i) {
+    const q = Q()[i], last = (await B.get("board")) || null;
+    const sc = (await B.get("scores")) || {}, ranks = {};
+    for (const pid in sc) ranks[pid] = sc[pid].rank;
+    await B.set("board", { index: i, ranks, since: (last && last.index < i && last.ranks) || {}, after: qnum(i) });
+    await B.set("current", { index: i, type: "board", text: q.text || "Leaderboard", round: q.round || null, total: realQs().length });
+    await B.set("state", { phase: "board", q: i });
+    cue("board");
+  }
+  const moved = (pid, rank) => { const was = BOARD && BOARD.index === S.q && BOARD.since && BOARD.since[pid]; return was ? was - rank : 0; };
+  // after a question: straight on to the next step, or the final results after the last one
+  const goOn = () => (S.q + 1 < Q().length ? goQuestion(S.q + 1) : startFinal());
 
   // ---------- "Who said it?" ----------
   // The ask is an ordinary open question whose answers are short texts (the database's
@@ -478,14 +495,12 @@
     if (ph === "drawdone") {
       await new Promise(r => setTimeout(r, 1500)); // let last auto-submits land
       if (!Q()[S.q].portrait) await buildDrawQs(roundOf(Q()[S.q]));
-      return S.q + 1 < Q().length ? goQuestion(S.q + 1) : startFinal();
+      return goOn();
     }
     if (ph === "question") return closeQ();
     if (ph === "closed") return S.vote ? tallyVote() : S.ask ? buildAskQs() : reveal();
     if (ph === "voted") return startDraw(S.q);
-    if (ph === "asked") return S.q + 1 < Q().length ? goQuestion(S.q + 1) : startFinal();
-    if (ph === "reveal") { await B.update("state", { phase: "board" }); return cue("board"); }
-    if (ph === "board") return S.q + 1 < Q().length ? goQuestion(S.q + 1) : startFinal();
+    if (ph === "asked" || ph === "reveal" || ph === "board") return goOn();
     if (ph === "final" && F && F.stage < finalMax()) {
       const st = F.stage + 1, pod = F.podium || [];
       await B.update("final", { stage: st });
@@ -535,11 +550,11 @@
     </div>`;
 
   function controls() {
-    const ph = S.phase || "lobby", last = S.q + 1 >= Q().length;
+    const ph = S.phase || "lobby", last = S.q + 1 >= Q().length, upNext = (Q()[S.q + 1] || {}).type;
+    const onward = last ? "Final results ▶" : upNext === "board" ? "Leaderboard ▶" : upNext === "draw" ? "Drawing round ▶" : upNext === "ask" ? "Who said it? ▶" : "Next question ▶";
     const label = {
       lobby: "Start the quiz ▶", draw: "Pencils down ■", drawdone: "Start guessing ▶", question: S.vote ? "Close the vote ■" : "Stop answers ■",
-      closed: S.vote ? "Count the votes ▶" : S.ask ? "Lock in the answers ▶" : "Reveal answer ▶", voted: "Start drawing ▶", reveal: "Leaderboard ▶",
-      board: last ? "Final results ▶" : "Next question ▶", asked: last ? "Final results ▶" : "Next question ▶",
+      closed: S.vote ? "Count the votes ▶" : S.ask ? "Lock in the answers ▶" : "Reveal answer ▶", voted: "Start drawing ▶", reveal: onward, board: onward, asked: onward,
       final: !F ? "…" : F.stage >= finalMax() ? "That's a wrap" : ["Reveal 3rd place ▶", "Reveal 2nd place ▶", "Reveal the winner ▶", "Special awards ▶", allDrawings().length ? "The gallery ▶" : "Who said what ▶"][F.stage]
     }[ph];
     const done = ph === "final" && F && F.stage >= finalMax();
@@ -726,9 +741,9 @@
   function boardHtml() {
     const rows = Object.entries(SC).map(([id, s]) => ({ id, ...s })).sort((a, b) => a.rank - b.rank || b.total - a.total).slice(0, 10);
     return `<section class="board">
-      <h2 class="title">STANDINGS <small>after Q${S.q + 1}</small></h2>
+      <h2 class="title">STANDINGS <small>after ${qnum(S.q)} question${qnum(S.q) === 1 ? "" : "s"}</small></h2>
       <ol class="lb">${rows.map(r => {
-        const mv = r.prevRank ? r.prevRank - r.rank : 0;
+        const mv = moved(r.id, r.rank);
         return `<li><span class="rk">${r.rank}</span>${av(r.id, "sm")}<span class="nm">${esc(r.name)}</span>${NN.stars(r.streak)}
           <span class="mv ${mv > 0 ? "up" : mv < 0 ? "down" : ""}">${mv > 0 ? "▲" + mv : mv < 0 ? "▼" + -mv : ""}</span><span class="pts">${fmt(r.total)}</span></li>`;
       }).join("")}</ol></section>`;
@@ -885,6 +900,7 @@
   }, 150);
   B.on("final", v => { F = v; render(); if (F && F.stage === 3 && !partied) { partied = true; NN.confetti(140); } if (!F || F.stage < 3) partied = false; });
   B.on("reveal", v => { REV = v; render(); });
+  B.on("board", v => { BOARD = v; render(); });
   B.onConnection(c => { connected = c; const d = $("#conn"); d && d.classList.toggle("off", !c); });
   render();
 })();
