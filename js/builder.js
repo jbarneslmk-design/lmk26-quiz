@@ -19,7 +19,7 @@
     title: "LMK 26", subtitle: "The LMK Christmas Quiz · Black Bull, Balsham", defaultDuration: 30, autoCloseWhenAllAnswered: true,
     prizes: [{ name: "", from: "" }, { name: "", from: "" }, { name: "", from: "" }],
     awards: { fastestFinger: true, hotStreak: true, wildestGuess: true, pudding: true },
-    drawing: { pick: "vote", drawers: 3, voteDuration: 20, mode: "both", placement: "spread", guessDuration: 20, maxQuestions: 10, artistBonus: 150, fooledBonus: 100 },
+    drawing: { pick: "vote", drawers: 3, voteDuration: 20, mode: "both", placement: "spread", guessDuration: 20, maxQuestions: 10 },
     drawPrompts: DEFAULT_PROMPTS,
     questions: [{ round: "Round 1", type: "choice", text: "", options: ["", "", "", ""], answer: null }]
   };
@@ -295,7 +295,7 @@
         <label>Seconds to vote<input class="inp" data-f="d.voteDuration" data-t="int" inputmode="numeric" value="${d.voteDuration || 20}"></label>
         <label>Seconds to guess each drawing<input class="inp" data-f="d.guessDuration" data-t="int" inputmode="numeric" value="${d.guessDuration || 20}"></label>
       </div>
-      <p class="hint">Nobody can vote for themselves, and ties are settled at random. The same person can be picked again in a later round. Each drawing comes back as "What is it?" straight after the round, and the artist gets points for every correct guess.</p>`
+      <p class="hint">Nobody can vote for themselves, and ties are settled at random. The same person can be picked again in a later round. Each drawing comes back as "What is it?" straight after the round, and the artist gets up to 1,000 points, depending on how many of the others guess it right.</p>`
       : `<div class="grid2">
         <label>Guessing style<select class="inp" data-f="d.mode">
           <option value="both" ${d.mode === "both" ? "selected" : ""}>Mix: "What is it?" and "Who drew it?"</option>
