@@ -190,7 +190,7 @@
     if ((ph === "question" || ph === "closed") && CUR && CUR.artist === pid) {
       return `<section class="q"><div class="qhead"><span class="pill hot">${CUR.whoSaid ? "YOUR ANSWER" : "YOUR DRAWING"}</span></div>
         ${CUR.whoSaid ? `<blockquote class="quote">“${esc(CUR.quote)}”</blockquote>` : CURIMG ? `<img class="drawing sm" src="${CURIMG}" alt="">` : ""}
-        <div class="locked card"><small>THIS ONE'S YOURS</small><b>Poker face. 😐</b><p class="muted">${CUR.drawMode === "who" ? "Points for everyone you fool." : "Points for every correct guess."}</p>
+        <div class="locked card"><small>THIS ONE'S YOURS</small><b>Poker face. 😐</b><p class="muted">${CUR.drawMode === "who" ? "The more of the room you fool, the more you score." : "The more of the room who get it, the more you score."}</p>
           <p class="roomcount"><b>${answeredCount()[0]}/${answeredCount()[1]}</b> locked in</p></div></section>`;
     }
     if ((ph === "question" || ph === "closed") && CUR) {

@@ -361,12 +361,7 @@
         const left = Math.max(0, Math.min(1, (st.endsAt - a.at) / durMs));
         out[pid] = { v: a.v, ok, secs: Math.max(0, (a.at - (st.endsAt - durMs)) / 1000), pts: ok ? Math.round((500 + 500 * left) * mult) : 0 };
       }
-      if (q.artist) {
-        const per = q.drawMode === "what" ? (DCFG().artistBonus ?? 150) : 0;
-        const fooled = q.drawMode === "who" ? (DCFG().fooledBonus ?? 100) : 0;
-        const right = Object.values(out).filter(r => r.ok).length, wrong = Object.values(out).length - right;
-        out[q.artist] = { artist: true, ok: false, v: null, pts: (per * right + fooled * wrong) * mult, right };
-      }
+      if (q.artist) out[q.artist] = artistScore(q, out, mult);
     } else {
       const tol = q.tolerance ?? 0.02, zeroAt = q.zeroAt ?? 0.5, base = Math.max(Math.abs(q.answer), 1e-9);
       let best = Infinity;
@@ -382,6 +377,18 @@
       for (const pid in out) out[pid].pts *= mult;
     }
     return out;
+  }
+
+  // The person who drew it (or whose answer it is) can't answer, so they score by the share of the
+  // room: up to ARTIST_MAX, the same as the best answer to an ordinary question, whether 6 or 25 play.
+  // "What is it?": the share of the others who guessed it right. "Who drew / said this?": the share
+  // they fooled. A share, not a count, so a bigger room doesn't hand the artist more points.
+  const ARTIST_MAX = 1000;
+  function artistScore(q, out, mult) {
+    const rows = Object.values(out), right = rows.filter(r => r.ok).length, wrong = rows.length - right;
+    const others = Math.max(rows.length, Object.keys(P).filter(id => id !== q.artist).length);
+    const share = !others ? 0 : (q.drawMode === "what" ? right : wrong) / others;
+    return { artist: true, ok: false, v: null, pts: Math.round(ARTIST_MAX * share) * mult, right, wrong, of: others };
   }
 
   function summarise(q, res) {
