@@ -88,8 +88,10 @@
   // never after the last question). Placing them by the ordinary questions only keeps every index
   // up to the current question the same when later rounds add their own questions.
   // a "board" item (Leaderboard) is a step too: it shows the standings at that point in the quiz
-  const isMarker = q => !!q && (q.type === "draw" || q.type === "ask" || q.type === "board");
-  const askMarkers = () => baseQs().filter(q => q.type === "ask");
+  const isMarker = q => !!q && (q.type === "draw" || q.type === "ask" || q.type === "survey" || q.type === "board");
+  // a "survey" (Most & least) works the same way: everyone types a number, and it comes back as
+  // "Who said the most?" and "Who said the least?"
+  const askMarkers = () => baseQs().filter(q => q.type === "ask" || q.type === "survey");
   function spreadAsks(list) {
     let out = list;
     askMarkers().forEach((m, k) => {
@@ -133,14 +135,14 @@
   async function goQuestion(i) {
     const q = Q()[i];
     if (q.type === "draw") return voteRound(q) ? startVote(i) : startDraw(i);
-    if (q.type === "ask") return startAsk(i);
+    if (q.type === "ask" || q.type === "survey") return startAsk(i);
     if (q.type === "board") return startBoard(i);
     const dur = q.duration || QUIZ.defaultDuration || 30;
     await B.set("current", {
       index: i, num: qnum(i), total: realQs().length, type: q.type, text: q.text,
       quip: q.quip || null,
       drawingOf: q.drawingOf || null, drawRound: q.drawRound ?? null, artist: q.artist || null, drawMode: q.drawMode || null,
-      whoSaid: !!q.whoSaid, quote: q.quote || null, asked: q.asked || null,
+      whoSaid: !!q.whoSaid, survey: !!q.survey, quote: q.quote || null, asked: q.asked || null,
       options: q.type === "choice" ? q.options : null,
       unit: q.unit || null, image: q.image || null, round: q.round || null, double: !!q.double
     });
@@ -170,10 +172,10 @@
   // The ask is an ordinary open question whose answers are short texts (the database's
   // answer-once rule and size limit cover it), at the ask marker's own index.
   async function startAsk(i) {
-    const q = Q()[i], dur = q.duration || 45;
+    const q = Q()[i], survey = q.type === "survey", dur = q.duration || (survey ? 30 : 45);
     await B.remove("answers/" + i);
-    await B.set("current", { index: i, type: "ask", text: q.text, quip: q.quip || null, round: q.round || null, total: realQs().length });
-    await B.set("state", { phase: "question", q: i, ask: true, endsAt: B.now() + dur * 1000, duration: dur });
+    await B.set("current", { index: i, type: q.type, text: q.text, quip: q.quip || null, unit: q.unit || null, round: q.round || null, total: realQs().length });
+    await B.set("state", { phase: "question", q: i, ask: true, survey, endsAt: B.now() + dur * 1000, duration: dur });
     cue("start");
   }
   // a few answers, picked at random, each become "Who said this?" with the person and 3 others;
@@ -181,16 +183,43 @@
   async function buildAskQs() {
     const i = S.q, m = Q()[i], k = askMarkers().indexOf(m);
     const ans = (await B.get("answers/" + i)) || {};
+    if (m.type === "survey") return finishAsk(k, surveyQs(m, ans), Object.values(ans).filter(a => a && typeof a.v === "number").length);
     const said = Object.entries(ans).map(([pid, a]) => [pid, String((a && a.v) || "").trim()]).filter(([pid, v]) => v && P[pid]);
     const list = players().length < 2 ? [] : shuffle(said).slice(0, m.picks || 5).map(([pid, v]) => {
       const name = nameOf(pid), options = shuffle([name, ...shuffle(players().filter(p => p.id !== pid)).slice(0, 3).map(p => p.name)]);
       return { type: "choice", whoSaid: true, drawMode: "who", artist: pid, quote: v, asked: m.text, round: m.round || null,
         text: pick(["Who said this?", "Whose answer is this?", "Who wrote this?"]), options, answer: options.indexOf(name), duration: m.guessDuration || 20 };
     });
+    return finishAsk(k, list, said.length);
+  }
+  async function finishAsk(k, list, count) {
     WQ = Object.assign({}, WQ, { [k]: list });
     await B.set("wq/" + k, list);
-    await B.update("state", { phase: "asked", count: said.length });
+    await B.update("state", { phase: "asked", count });
     cue("reveal");
+  }
+  // Most & least: "Who said the most?" and "Who said the least?", each with the same 4 names: the
+  // highest, the lowest and 2 others (never anyone tied with the highest or lowest, so only one
+  // option is right). A tie for highest or lowest is settled at random. Each reveal only names
+  // its own answer, so the first doesn't give the second away.
+  function surveyQs(m, ans) {
+    const said = Object.entries(ans).filter(([pid, a]) => P[pid] && a && typeof a.v === "number").map(([pid, a]) => ({ pid, v: a.v }));
+    if (said.length < 2) return [];
+    const hi = Math.max(...said.map(x => x.v)), lo = Math.min(...said.map(x => x.v));
+    if (hi === lo) return [];
+    const top = shuffle(said.filter(x => x.v === hi))[0].pid, bottom = shuffle(said.filter(x => x.v === lo))[0].pid;
+    const tied = new Set(said.filter(x => x.v === hi || x.v === lo).map(x => x.pid));
+    const middle = shuffle(said.filter(x => !tied.has(x.pid)).map(x => x.pid));
+    const quiet = shuffle(players().map(p => p.id).filter(id => !tied.has(id) && !middle.includes(id)));
+    const others = [...middle, ...quiet].slice(0, 2), unit = m.unit ? " " + m.unit : "";
+    const avg = said.reduce((a, x) => a + x.v, 0) / said.length;
+    const make = most => {
+      const ids = shuffle([top, bottom, ...others]), who = most ? top : bottom;
+      return { type: "choice", survey: true, asked: m.text, round: m.round || null, options: ids.map(nameOf), answer: ids.indexOf(who), duration: m.guessDuration || 20,
+        text: (most ? m.most : m.least) || (most ? "Who said the highest number?" : "Who said the lowest number?"),
+        funFact: `${nameOf(who)} said ${fmt(most ? hi : lo)}${unit}, the ${most ? "most" : "least"} in the room. The room average was ${fmt(Math.round(avg * 10) / 10)}${unit}.` };
+    };
+    return [make(true), make(false)];
   }
   // every answer to every ask, for the end of the night
   async function allSaid() {
@@ -198,7 +227,9 @@
     for (const m of askMarkers()) {
       const i = Q().indexOf(m); if (i < 0) continue;
       const ans = (await B.get("answers/" + i)) || {};
-      const rows = Object.entries(ans).map(([pid, a]) => ({ pid, name: nameOf(pid), v: String((a && a.v) || "").trim() })).filter(r => r.v);
+      const rows = m.type === "survey"
+        ? Object.entries(ans).filter(([, a]) => a && typeof a.v === "number").sort((a, b) => b[1].v - a[1].v).map(([pid, a]) => ({ pid, name: nameOf(pid), v: fmt(a.v) + (m.unit ? " " + m.unit : "") }))
+        : Object.entries(ans).map(([pid, a]) => ({ pid, name: nameOf(pid), v: String((a && a.v) || "").trim() })).filter(r => r.v);
       if (rows.length) out.push({ text: m.text, rows });
     }
     return out;
@@ -607,7 +638,7 @@
         <div class="joinbox card">
           <div class="qr">${qr(joinUrl())}</div>
           <div><p class="muted">Grab your phone and go to</p><p class="url">${esc(joinUrl().replace(/^https?:\/\//, ""))}</p>
-          <p class="muted small">${realQs().length} questions${Q().some(q => q.type === "draw") ? " + drawing round" : ""}${Q().some(q => q.type === "ask") ? " + Who said it?" : ""} loaded${todo ? ` · <span class="warn-t">⚠ ${todo} still placeholders</span>` : ""}</p></div>
+          <p class="muted small">${realQs().length} questions${Q().some(q => q.type === "draw") ? " + drawing round" : ""}${Q().some(q => q.type === "ask") ? " + Who said it?" : ""}${Q().some(q => q.type === "survey") ? " + Most & least" : ""} loaded${todo ? ` · <span class="warn-t">⚠ ${todo} still placeholders</span>` : ""}</p></div>
         </div>
         <div class="chips">${ps.map(p => `<button class="chip" data-kick="${p.id}" title="Tap to remove">${esc(p.name)}</button>`).join("") || `<p class="muted">Waiting for players…</p>`}</div>
       </section>`;
@@ -615,9 +646,9 @@
     if ((ph === "question" || ph === "closed") && S.ask) {
       const q = Q()[S.q], answered = ps.filter(p => A[p.id]);
       return `<section class="qscreen askscreen">
-        <div class="qhead"><span class="pill hot">WHO SAID IT?</span>${q.round ? `<span class="pill">${esc(q.round)}</span>` : ""}</div>
+        <div class="qhead"><span class="pill hot">${S.survey ? "MOST &amp; LEAST" : "WHO SAID IT?"}</span>${q.round ? `<span class="pill">${esc(q.round)}</span>` : ""}</div>
         <h2 class="qtext">${esc(q.text)}</h2>${q.quip ? `<p class="quip">${esc(q.quip)}</p>` : ""}
-        <p class="sub">Type your answer on your phone. Some of them will come back later, and you'll have to guess who said what.</p>
+        <p class="sub">${S.survey ? "Type a number on your phone. Later you'll have to guess who said the most, and who said the least." : "Type your answer on your phone. Some of them will come back later, and you'll have to guess who said what."}</p>
         <div class="qfoot">
           <div class="timer ${ph === "closed" ? "done" : ""}"><span id="tleft">${ph === "closed" ? "TIME" : ""}</span></div>
           <div class="answered"><strong>${answered.length}/${ps.length}</strong> answered
@@ -627,10 +658,10 @@
     if (ph === "asked") {
       const q = Q()[S.q];
       return `<section class="qscreen askscreen">
-        <div class="qhead"><span class="pill hot">WHO SAID IT?</span></div>
+        <div class="qhead"><span class="pill hot">${S.survey ? "MOST &amp; LEAST" : "WHO SAID IT?"}</span></div>
         <h2 class="title">${fmt(S.count || 0)} ANSWER${S.count === 1 ? "" : "S"} IN</h2>
         <p class="sub">“${esc(q.text)}”</p>
-        <p class="zinger">Watch out: some of these will come back to haunt you. Act natural.</p></section>`;
+        <p class="zinger">${S.survey ? "Coming up later: who said the most, and who said the least?" : "Watch out: some of these will come back to haunt you. Act natural."}</p></section>`;
     }
     if ((ph === "question" || ph === "closed") && S.vote) {
       const pq = Q()[S.q], voters = ps.filter(p => A[p.id]), n = Math.min(nDrawers(), ps.length);
@@ -692,8 +723,10 @@
   }
 
   const artImg = q => ((D[q.drawRound] || {})[q.drawingOf] || {}).img;
-  const quoteHtml = q => `<blockquote class="quote">“${esc(q.quote)}”</blockquote>${q.asked ? `<p class="asked">Asked: ${esc(q.asked)}</p>` : ""}`;
-  const art = (q, small) => q.whoSaid ? quoteHtml(q) : q.drawingOf ? (artImg(q) ? `<img class="drawing ${small ? "sm" : ""}" src="${artImg(q)}" alt="drawing">` : `<p class="muted">Loading drawing…</p>`)
+  // "Who said this?" and Most & least questions show the question everyone was first asked
+  const askedHtml = q => q.asked ? `<p class="asked"><small>The question was</small>${esc(q.asked)}</p>` : "";
+  const quoteHtml = q => `${askedHtml(q)}<blockquote class="quote">“${esc(q.quote)}”</blockquote>`;
+  const art = (q, small) => q.whoSaid ? quoteHtml(q) : q.survey ? askedHtml(q) : q.drawingOf ? (artImg(q) ? `<img class="drawing ${small ? "sm" : ""}" src="${artImg(q)}" alt="drawing">` : `<p class="muted">Loading drawing…</p>`)
     : q.image ? `<img class="qimg" src="${esc(q.image)}" alt="">` : "";
   function artistLine(q) {
     const r = (R[S.q] || {})[q.artist];
@@ -737,7 +770,7 @@
         </div>`;
     }
     return `<section class="qscreen reveal">
-      ${qHead(q, S.q)}<h2 class="qtext sm">${esc(q.text)}</h2>${q.whoSaid ? art(q) : ""}
+      ${qHead(q, S.q)}<h2 class="qtext sm">${esc(q.text)}</h2>${q.whoSaid || q.survey ? art(q) : ""}
       ${q.drawingOf ? `<div class="revwrap">${art(q, true)}<div>${body}</div></div>` : body}
       ${q.artist && REV && REV.index === S.q ? artistLine(q) : ""}
       ${sum.line ? `<p class="zinger">${esc(sum.line)}</p>` : ""}

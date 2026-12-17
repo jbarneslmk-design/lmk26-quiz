@@ -24,6 +24,8 @@
 
   let me, S = {}, CUR = null, REV = null, BOARD = null, MYANS = null, MYRES = null, MYSC = null, F = null, count = 0, ready = 0;
   let unA = null, unR = null, watchedQ = null, lastKey = "";
+  // "Who said this?" and Most & least questions show the question everyone was first asked
+  const askedLine = () => CUR && CUR.asked ? `<p class="asked"><small>The question was</small>${esc(CUR.asked)}</p>` : "";
   const moved = (id, rank) => { const was = BOARD && BOARD.index === S.q && BOARD.since && BOARD.since[id]; return was ? was - rank : 0; };
   let MYPROMPT = null, MYDRAW = null, CURIMG = null, unImg = null, imgOf = null, submitting = false, unPrompt = null, unMine = null;
   // strokes are kept per drawing round, so a refresh never loses a half-finished drawing
@@ -124,6 +126,18 @@
         <div class="whohere">${Object.entries(P).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0)).map(([id, p]) => `<span class="${id === pid ? "mine" : ""}">${esc(p.name)}</span>`).join("")}</div>
         <div class="card sharecard"><small>GET YOUR MATES IN</small><div class="qr">${joinQr()}</div><p class="muted small">Let them scan this</p></div></section>`;
     // "Who said it?": everyone types a short answer
+    // Most & least: everyone types a number; later, who said the most and who said the least?
+    if ((ph === "question" || ph === "closed") && CUR && CUR.type === "survey") {
+      const [n, of] = answeredCount();
+      const top = `<div class="qhead"><span class="pill hot">MOST &amp; LEAST</span></div>
+        <div class="tbar"><i id="tbar"></i></div><h2 class="qtext p">${esc(CUR.text)}</h2>${CUR.quip ? `<p class="quip">${esc(CUR.quip)}</p>` : ""}`;
+      if (MYANS) return `<section class="q">${top}<div class="locked card"><small>YOUR NUMBER</small><b>${fmt(MYANS.v)} ${esc(CUR.unit || "")}</b>
+        <p class="muted">Later: who said the most, and who said the least?</p><p class="roomcount"><b>${n}/${of}</b> answered</p></div></section>`;
+      if (ph === "closed" || B.now() > S.endsAt + 500) return `<section class="q">${top}<div class="locked card miss"><small>TIME'S UP</small><b>Too slow!</b><p class="muted">A person of mystery.</p></div></section>`;
+      return `<section class="q">${top}
+        <div class="card numbox"><input id="num" class="big-input" inputmode="decimal" autocomplete="off" placeholder="Your number">
+        <button id="numgo" class="btn primary big">Lock it in</button><p class="muted small">${CUR.unit ? "In " + esc(CUR.unit) + ". " : ""}Numbers only. Honesty optional, but the room will judge you.</p></div></section>`;
+    }
     if ((ph === "question" || ph === "closed") && CUR && CUR.type === "ask") {
       const [n, of] = answeredCount();
       const top = `<div class="qhead"><span class="pill hot">WHO SAID IT?</span></div>
@@ -136,7 +150,7 @@
         <button id="askgo" class="btn primary big">Lock it in</button><p class="muted small">Keep it short and funny. Someone might have to guess it was you.</p></div></section>`;
     }
     if (ph === "asked") return `<section class="wait center"><h2 class="title">ANSWERS IN</h2>
-        <p class="big">${S.count || 0} answer${S.count === 1 ? "" : "s"}</p><p class="muted">Some of these will come back to haunt you. Keep a poker face.</p></section>`;
+        <p class="big">${S.count || 0} answer${S.count === 1 ? "" : "s"}</p><p class="muted">${S.survey ? "Coming up later: who said the most, and who said the least?" : "Some of these will come back to haunt you. Keep a poker face."}</p></section>`;
     // a voted drawing round: everyone picks someone (not themselves) to draw
     if ((ph === "question" || ph === "closed") && CUR && CUR.type === "vote") {
       const [n, of] = answeredCount();
@@ -189,7 +203,7 @@
     }
     if ((ph === "question" || ph === "closed") && CUR && CUR.artist === pid) {
       return `<section class="q"><div class="qhead"><span class="pill hot">${CUR.whoSaid ? "YOUR ANSWER" : "YOUR DRAWING"}</span></div>
-        ${CUR.whoSaid ? `<blockquote class="quote">“${esc(CUR.quote)}”</blockquote>` : CURIMG ? `<img class="drawing sm" src="${CURIMG}" alt="">` : ""}
+        ${CUR.whoSaid ? `${askedLine()}<blockquote class="quote">“${esc(CUR.quote)}”</blockquote>` : CURIMG ? `<img class="drawing sm" src="${CURIMG}" alt="">` : ""}
         <div class="locked card"><small>THIS ONE'S YOURS</small><b>Poker face. 😐</b><p class="muted">${CUR.drawMode === "who" ? "The more of the room you fool, the more you score." : "The more of the room who get it, the more you score."}</p>
           <p class="roomcount"><b>${answeredCount()[0]}/${answeredCount()[1]}</b> locked in</p></div></section>`;
     }
@@ -197,7 +211,7 @@
       const closed = ph === "closed" || B.now() > S.endsAt + 500;
       const top = `<div class="qhead"><span class="pill">Q${CUR.num || CUR.index + 1}/${CUR.total}</span>${CUR.double ? `<span class="pill hot">DOUBLE</span>` : ""}</div>
         <div class="tbar"><i id="tbar"></i></div>
-        <h2 class="qtext p">${esc(CUR.text)}</h2>${CUR.quip ? `<p class="quip">${esc(CUR.quip)}</p>` : ""}${CUR.whoSaid ? `<blockquote class="quote">“${esc(CUR.quote)}”</blockquote>` : ""}${CUR.drawingOf ? (CURIMG ? `<img class="drawing sm" src="${CURIMG}" alt="">` : `<p class="muted small">Loading drawing…</p>`) : CUR.image ? `<img class="qimg" src="${esc(CUR.image)}" alt="">` : ""}`;
+        <h2 class="qtext p">${esc(CUR.text)}</h2>${CUR.quip ? `<p class="quip">${esc(CUR.quip)}</p>` : ""}${CUR.whoSaid || CUR.survey ? askedLine() : ""}${CUR.whoSaid ? `<blockquote class="quote">“${esc(CUR.quote)}”</blockquote>` : ""}${CUR.drawingOf ? (CURIMG ? `<img class="drawing sm" src="${CURIMG}" alt="">` : `<p class="muted small">Loading drawing…</p>`) : CUR.image ? `<img class="qimg" src="${esc(CUR.image)}" alt="">` : ""}`;
       if (MYANS) {
         const shown = CUR.type === "choice" ? `${LETTERS[MYANS.v]} · ${esc(CUR.options[MYANS.v])}` : `${fmt(MYANS.v)} ${esc(CUR.unit || "")}`;
         const [n, of] = answeredCount();

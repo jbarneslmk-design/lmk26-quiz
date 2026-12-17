@@ -614,7 +614,9 @@ body.player .vpick .pname { font-size: 15px; overflow-wrap: anywhere; }
   border-radius: 14px; box-shadow: var(--sh-sm); font-size: clamp(20px, 3vw, 44px); font-weight: 800; line-height: 1.2; text-align: center;
   transform: rotate(-.8deg); overflow-wrap: anywhere; }
 body.player .quote { font-size: 22px; padding: 10px 14px; margin: 4px 0 12px; }
-.asked { text-align: center; font-weight: 700; color: var(--peach); margin: -6px 0 12px; font-size: clamp(14px, 1.3vw, 20px); }
+.asked { text-align: center; font-weight: 700; color: var(--peach); margin: 0 auto 10px; max-width: 900px; font-size: clamp(16px, 1.6vw, 24px); }
+.asked small { display: block; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; opacity: .8; }
+body.player .asked { font-size: 16px; margin-bottom: 8px; }
 .said { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); max-width: 1200px; margin: 10px auto; text-align: left; }
 .saidq { padding: 12px 16px; background: #fff7e8; color: var(--ink); }
 .saidq h3 { margin: 0 0 8px; font-size: 18px; }

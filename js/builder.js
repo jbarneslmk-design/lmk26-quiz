@@ -47,7 +47,7 @@
   const save = () => { try { localStorage.setItem(DKEY, JSON.stringify({ quiz, at: Date.now(), view: view === "start" ? "settings" : view, qi })); } catch { } };
   const Q = () => quiz.questions;
   // drawing rounds, "Who said it?" asks and leaderboards are steps, not numbered questions
-  const isReal = q => q.type !== "draw" && q.type !== "ask" && q.type !== "board";
+  const isReal = q => q.type !== "draw" && q.type !== "ask" && q.type !== "survey" && q.type !== "board";
 
   // ---------- checks ----------
   function problems(q) {
@@ -92,6 +92,7 @@
       }
       if (q.type === "number") { o.answer = q.answer; if (q.unit && q.unit.trim()) o.unit = q.unit.trim(); }
       if (q.type === "ask" && q.picks) o.picks = q.picks;
+      if (q.type === "survey") for (const f of ["unit", "most", "least"]) if (q[f] && String(q[f]).trim()) o[f] = String(q[f]).trim();
       if (q.duration) o.duration = q.duration;
       if (q.double && isReal(q)) o.double = true;
       if (q.funFact && q.funFact.trim() && isReal(q)) o.funFact = q.funFact.trim();
@@ -143,7 +144,7 @@
   }
 
   function nav() {
-    const chips = Q().map((q, i) => `<button class="chipq ${status(q)} ${view === "q" && qi === i ? "on" : ""}" data-go="q" data-i="${i}" title="${esc(q.text || "")}">${q.type === "draw" ? "✏️" : q.type === "ask" ? "💬" : q.type === "board" ? "🏆" : qnum(i)}</button>`).join("");
+    const chips = Q().map((q, i) => `<button class="chipq ${status(q)} ${view === "q" && qi === i ? "on" : ""}" data-go="q" data-i="${i}" title="${esc(q.text || "")}">${q.type === "draw" ? "✏️" : q.type === "ask" ? "💬" : q.type === "survey" ? "📊" : q.type === "board" ? "🏆" : qnum(i)}</button>`).join("");
     return `<nav class="bnav">
       <button class="step ${view === "settings" ? "on" : ""}" data-go="settings">Prizes & setup</button>
       <div class="chipsq">${chips}<button class="chipq add" data-act="addq" title="Add a question">+</button></div>
@@ -206,6 +207,13 @@
         <label>Right answer (a number)<input class="inp" data-f="q.answer" data-t="num" inputmode="decimal" value="${q.answer != null ? esc(q.answer) : ""}" placeholder="e.g. 18450"></label>
         <label>Unit (optional)<input class="inp" data-f="q.unit" value="${esc(q.unit || "")}" placeholder="e.g. orders, £, miles"></label></div>
         <p class="hint">Closest guess wins. Within 2% counts as spot on.</p>`;
+    } else if (q.type === "survey") {
+      body = `<div class="drawinfo">📊 <b>Everyone types a number on their phone</b>, such as how many pairs of shoes they own. Later in the quiz come two questions: who said the most, and who said the least. Each has 4 names: the person with the highest number, the person with the lowest, and 2 others. A tie is settled at random. Every answer goes up at the end of the night.</div>
+        <div class="grid2">
+          <label>Unit (optional)<input class="inp" data-f="q.unit" value="${esc(q.unit || "")}" placeholder="e.g. pairs of shoes"></label>
+          <label>Seconds to answer<input class="inp" data-f="q.duration" data-t="int" inputmode="numeric" value="${q.duration || 30}"></label>
+          <label>The "most" question<input class="inp" data-f="q.most" value="${esc(q.most || "")}" placeholder="e.g. Who owns the most shoes?"></label>
+          <label>The "least" question<input class="inp" data-f="q.least" value="${esc(q.least || "")}" placeholder="e.g. Who owns the fewest shoes?"></label></div>`;
     } else if (q.type === "ask") {
       body = `<div class="drawinfo">💬 <b>Everyone types an answer on their phone.</b> Then ${q.picks || 5} of the answers, picked at random, come back later in the quiz as "Who said this?" with 4 names to choose from. The person whose answer it is gets points for everyone they fool. Every answer goes up at the end of the night.</div>
         <div class="grid2">
@@ -224,17 +232,17 @@
     const probs = problems(q);
     return `<div class="bsplit">
       <section class="bcard card">
-        <div class="bhead"><h2 class="title sm">${q.type === "board" ? "LEADERBOARD" : q.type === "ask" ? "WHO SAID IT?" : q.type === "draw" ? `DRAWING ROUND${Q().filter(x => x.type === "draw").length > 1 ? " " + (Q().slice(0, qi + 1).filter(x => x.type === "draw").length) : ""}` : `QUESTION ${qnum(qi)}`} <small>${qi + 1} of ${n}</small></h2>
+        <div class="bhead"><h2 class="title sm">${q.type === "board" ? "LEADERBOARD" : q.type === "survey" ? "MOST &amp; LEAST" : q.type === "ask" ? "WHO SAID IT?" : q.type === "draw" ? `DRAWING ROUND${Q().filter(x => x.type === "draw").length > 1 ? " " + (Q().slice(0, qi + 1).filter(x => x.type === "draw").length) : ""}` : `QUESTION ${qnum(qi)}`} <small>${qi + 1} of ${n}</small></h2>
           <div class="tools">
             <button class="btn sm" data-act="up" ${qi === 0 ? "disabled" : ""} title="Move earlier">↑</button>
             <button class="btn sm" data-act="down" ${qi === n - 1 ? "disabled" : ""} title="Move later">↓</button>
             <button class="btn sm" data-act="dup">Duplicate</button>
             <button class="btn sm danger" data-act="del">Delete</button>
           </div></div>
-        <div class="segs">${typeBtn("choice", "Multiple choice")}${typeBtn("number", "Closest number")}${typeBtn("ask", "Who said it?")}${typeBtn("draw", "Drawing round")}${typeBtn("board", "Leaderboard")}</div>
+        <div class="segs">${typeBtn("choice", "Multiple choice")}${typeBtn("number", "Closest number")}${typeBtn("ask", "Who said it?")}${typeBtn("survey", "Most & least")}${typeBtn("draw", "Drawing round")}${typeBtn("board", "Leaderboard")}</div>
         ${q.type !== "draw" && q.type !== "board" ? `<label>Round name (optional)<input class="inp" data-f="q.round" value="${esc(q.round || "")}" list="rounds" placeholder="e.g. Round 1 · The Numbers"></label>
         <datalist id="rounds">${rounds.map(r => `<option value="${esc(r)}">`).join("")}</datalist>
-        <label>Question<textarea class="inp" data-f="q.text" rows="2" placeholder="${q.type === "ask" ? "e.g. You can't live in Britain any more. Where are you moving to?" : "e.g. Which was our busiest month?"}">${esc(q.text || "")}</textarea></label>
+        <label>Question<textarea class="inp" data-f="q.text" rows="2" placeholder="${q.type === "survey" ? "e.g. How many pairs of shoes do you own?" : q.type === "ask" ? "e.g. You can't live in Britain any more. Where are you moving to?" : "e.g. Which was our busiest month?"}">${esc(q.text || "")}</textarea></label>
         <label>Funny line under the question <span class="hint">optional</span><input class="inp" data-f="q.quip" value="${esc(q.quip || "")}" placeholder="e.g. According to the specification, rather than the person who had to lift it."></label>` : ""}
         ${body}
         ${isReal(q) ? `<label>The real story <span class="hint">shown after the reveal — the funny bit</span><textarea class="inp" data-f="q.funFact" rows="2" placeholder="e.g. November: 4,312 orders. Thanks, Black Friday.">${esc(q.funFact || "")}</textarea></label>
@@ -260,6 +268,7 @@
   }
   const probsHtml = p => p.length ? `<div class="probs">⚠ ${p.map(esc).join(" · ")}</div>` : `<div class="probs ok">✓ Ready</div>`;
   function previewHtml(q) {
+    if (q.type === "survey") return `<div class="pv-top"><span class="pill hot">MOST &amp; LEAST</span></div><div class="pv-q">${esc(q.text || "Your question…")}</div>${q.quip ? `<div class="pv-quip">${esc(q.quip)}</div>` : ""}<div class="pv-num">${q.unit ? esc(q.unit) + ": " : ""}<i>type a number</i></div>`;
     if (q.type === "ask") return `<div class="pv-top"><span class="pill hot">WHO SAID IT?</span></div><div class="pv-q">${esc(q.text || "Your question…")}</div>${q.quip ? `<div class="pv-quip">${esc(q.quip)}</div>` : ""}<div class="pv-num"><i>type your answer</i></div>`;
     if (q.type === "board") return `<div class="pv-draw">🏆<b>LEADERBOARD</b><span>The standings so far, and who has moved up or down</span></div>`;
     if (q.type === "draw") return `<div class="pv-draw">✏️<b>DRAWING ROUND</b><span>${quiz.drawing.pick !== "everyone" ? `Vote for who draws: the top ${quiz.drawing.drawers || 3} get a secret prompt` : "Everyone gets a secret prompt"}</span></div>`;
@@ -319,7 +328,7 @@
     return `<section class="bcard card">
       <h2 class="title sm">FINISH</h2>
       <ul class="summary">
-        <li><b>${real.length}</b> questions${(() => { const n = Q().filter(q => q.type === "draw").length; return n ? ` + ${n === 1 ? "a drawing round" : n + " drawing rounds"}` : ""; })()}${(() => { const n = Q().filter(q => q.type === "ask").length; return n ? ` + ${n} "Who said it?"` : ""; })()}${(() => { const n = Q().filter(q => q.type === "board").length; return n ? ` + ${n === 1 ? "a leaderboard" : n + " leaderboards"}` : ""; })()}</li>
+        <li><b>${real.length}</b> questions${(() => { const n = Q().filter(q => q.type === "draw").length; return n ? ` + ${n === 1 ? "a drawing round" : n + " drawing rounds"}` : ""; })()}${(() => { const n = Q().filter(q => q.type === "ask").length; return n ? ` + ${n} "Who said it?"` : ""; })()}${(() => { const n = Q().filter(q => q.type === "survey").length; return n ? ` + ${n} "Most &amp; least"` : ""; })()}${(() => { const n = Q().filter(q => q.type === "board").length; return n ? ` + ${n === 1 ? "a leaderboard" : n + " leaderboards"}` : ""; })()}</li>
         <li><b>${prizes}</b> of 3 prizes filled in</li>
         <li><b>${quiz.drawPrompts.filter(s => s.trim()).length}</b> drawing prompts</li>
         ${todo ? `<li class="warn-t">⚠ ${todo} still marked as placeholders</li>` : ""}
@@ -431,8 +440,9 @@
       if (t === "number") { delete q.options; q.answer = typeof q.answer === "number" && q.type === "number" ? q.answer : null; }
       if (t === "draw") { delete q.options; delete q.answer; q.duration = q.duration || 90; q.round = q.round || "Drawing round"; }
       if (t === "ask") { delete q.options; delete q.answer; q.duration = q.duration || 45; }
+      if (t === "survey") { delete q.options; delete q.answer; delete q.double; q.duration = q.duration || 30; }
       if (t === "board") { delete q.options; delete q.answer; delete q.duration; delete q.double; delete q.todo; }
-      if ((q.type === "draw" || q.type === "ask") && t !== q.type) delete q.duration;
+      if ((q.type === "draw" || q.type === "ask" || q.type === "survey") && t !== q.type) delete q.duration;
       q.type = t; save(); render(); return;
     }
     if (act === "addopt") { q.options.push(""); save(); render(); app.querySelector(`[data-f="q.options.${q.options.length - 1}"]`)?.focus(); return; }
